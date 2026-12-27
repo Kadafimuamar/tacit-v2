@@ -1,0 +1,22 @@
+[package]
+name = "taxis-gate-burn"
+version = "0.1.0"
+edition = "2021"
+description = "What the redeemer's host reads from an execution RPC to show the Taxis gate program a burn, for a pool of either kind"
+publish = false
+
+# its own workspace, as the core: the host builds it, the tests run natively against a mock node and the core's real proofs
+[workspace]
+
+[dependencies]
+taxis-gate-core = { path = "../core" }
+alloy-primitives = "1.3.0"
+anyhow = "1"
+hex = "0.4"
+k256 = { version = "0.13", features = ["schnorr"] }
+reqwest = { version = "0.12", features = ["json"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }

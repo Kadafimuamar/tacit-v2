@@ -1,0 +1,46 @@
+# Pool S relay guest, Ziren build: the hash-only second proof leg of the Bitcoin-side reflection `BridgeGate.attestReflection` consumes.
+# Computes exactly what contracts/sp1/pool-s/relay computes: the logic is cxfer_core::gate_relay::run_relay, reused by path and unchanged;
+# only the zkVM entry layer (witness reads, commit) and the crate patch set differ from the SP1 build.
+# Guest runtime: z0r0z/Ziren e4e7f03c plus the zkm-lib identity patch, by the [patch] below; toolchain zkmup 20260917.
+# repro/ziren-guests-e4e7f03c.sh builds it at the fixed paths named here; ../host is a harness that executes and proves one witness stream.
+[package]
+name = "pool-s-relay-ziren"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pool_s_relay_ziren"
+path = "src/main.rs"
+
+[dependencies]
+zkm-zkvm = { git = "https://github.com/ProjectZKM/Ziren", rev = "d991994cb289fa335270f2b8f214132ddc1bc5f8" }
+cxfer-core = { path = "../../../sp1/pool-s/cxfer-core" }
+
+[workspace]
+
+[profile.release]
+overflow-checks = true
+
+# Patched crates (Ziren precompiles). sha2: Ziren's own (ziren-patches), pinned to a commit; 0.10.8 is the version the SP1 build
+# resolves. k256, zkm-lib and tiny-keccak: patched copies at FIXED paths (the ELF hashes every path
+# package's path, as it does this checkout's; repro/ziren-guests-e4e7f03c.sh creates them from repro/patches/; see README.md):
+#   * k256: ziren-patches/elliptic-curves patch-k256-0.13.4 @ 5eb7ea2e plus the k256 patch: the sqrt / inverse
+#     hints are checked (length, canonical, status exactly 0 or 1) and zkm-lib is pinned to d991994c;
+#   * zkm-lib: the runtime tree below plus the identity patch: every ProjectivePoint add / sub goes through the complete
+#     addition (identity, P + P, P + (-P) handled in software; only distinct-x adds reach the precompile). The upstream
+#     patch sent them straight to the raw precompile add, which aborted on the identity (r*H with r = 0) and could not
+#     prove P + P or P + (-P). Patched over the git source, so the guest has exactly ONE zkm-lib (and zkm-primitives);
+#   * tiny-keccak 2.0.2: Keccak::v256 with a 32-byte output goes to Ziren's keccak sponge precompile; everything else is
+#     the published code.
+[patch.crates-io]
+sha2 = { git = "https://github.com/ziren-patches/RustCrypto-hashes", package = "sha2", rev = "62d9223ba171ef6d5b637b275c4b982f56d0a949" }
+k256 = { path = "/root/k256fix/elliptic-curves/k256" }
+tiny-keccak = { path = "/root/k256fix/tiny-keccak" }
+
+# The guest RUNTIME is our Ziren fork's: z0r0z/Ziren e4e7f03c plus the zkm-lib identity patch, checked out at /root/k256fix/ziren.
+# All three runtime crates come from that one tree, so the build has exactly one zkm-zkvm, zkm-lib and zkm-primitives;
+# the k256 and tiny-keccak patches name upstream d991994c's zkm-lib, which this redirects as well.
+[patch."https://github.com/ProjectZKM/Ziren"]
+zkm-zkvm = { path = "/root/k256fix/ziren/crates/zkvm/entrypoint" }
+zkm-lib = { path = "/root/k256fix/ziren/crates/zkvm/lib" }
+zkm-primitives = { path = "/root/k256fix/ziren/crates/primitives" }

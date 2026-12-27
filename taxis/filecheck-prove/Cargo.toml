@@ -1,0 +1,20 @@
+[package]
+name = "taxis-filecheck-prove"
+version = "0.1.0"
+edition = "2021"
+description = "Proves the Taxis file-check program as a Groth16 proof on BLS12-381 (needs a large machine)"
+publish = false
+
+[workspace]
+
+# Build with the lock file beside this manifest: `cargo build --release --locked` (Go on PATH: gnark is built in).
+# `Cargo.lock` holds every crate; a dependency added here needs the lock made again.
+[dependencies]
+# The SDK of our BLS12-381 port of SP1 6.2.4 (branch bls12-port), at the commit the gate's program key is pinned under
+# (`../gate/mainnet-pin.json`, bls_port_commit): its Groth16 wrap is on BLS12-381, proved here with the ceremony's key.
+# Every sp1-* and slop-* crate comes from that commit.
+sp1-sdk = { git = "https://github.com/z0r0z/sp1", rev = "b3baaf102f3b174283bac212f17bdfcae5251090", features = ["blocking", "native-gnark"] }
+anyhow = "1"
+
+[profile.release]
+debug = false

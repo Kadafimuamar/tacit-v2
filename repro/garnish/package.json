@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "description": "the one dependency of the garnish v2 prover (garnish/fri.mjs, opening.mjs) for repro/garnish-prove-check.sh",
+  "dependencies": {
+    "@noble/hashes": "1.8.0"
+  },
+  "name": "garnish-prove-check",
+  "type": "module"
+}

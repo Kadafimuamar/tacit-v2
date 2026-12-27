@@ -1,0 +1,18 @@
+--- a/crates/ziren-shrink-export/src/machine.rs
++++ b/crates/ziren-shrink-export/src/machine.rs
+@@ -296,7 +296,14 @@
+         .chain(std::iter::once(pv.exit_code)).chain(pv.vk_root.iter().copied()).collect::<Vec<_>>()},
+   "gkr_grinding_bits":zkm_pcs::logup_gkr::gkr_grinding_bits(),
+   "whir_config":zkm_pcs::whir::jagged::whir_config_for_profile(zkm_pcs::whir::jagged::WhirProfile::CompactShrink,21),
+-  "poseidon_constants":zkm_primitives::RC_16_30.iter().map(|r|canonical(r)).collect::<Vec<_>>()});
++  // The full round-constant table and the external/internal split it was
++  // generated for (zkm_primitives::POSEIDON2_ROUNDS_F/P, the same values
++  // crates/pcs/src/profile.rs pins into transcript_profile(), and crate
++  // crates/core/machine/src/operations/poseidon2/mod.rs's own const-asserts
++  // against): read these instead of assuming a fixed round count.
++  "poseidon2_rounds_f":zkm_primitives::POSEIDON2_ROUNDS_F,
++  "poseidon2_rounds_p":zkm_primitives::POSEIDON2_ROUNDS_P,
++  "poseidon_constants":zkm_primitives::RC_16_38.iter().map(|r|canonical(r)).collect::<Vec<_>>()});
+     std::fs::write(
+         directory.join("machine.json"),
+         serde_json::to_vec(&metadata)?,

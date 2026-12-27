@@ -1,0 +1,14 @@
+% Figure 10: one stake, two jobs.
+\begin{tikzpicture}
+  \node[soft] (seat) at (0,0) {a seat: staked TAC};
+  \node[box, anchor=west] (turns) at (3.2,0.6) {turns to land Starfish blocks};
+  \node[box, anchor=west] (draw) at (3.2,-0.6) {the draw for txBTC's makers};
+  \node[lab, anchor=west] (tips) at (9.2,0.6) {tips};
+  \node[lab, anchor=west] (pay) at (9.2,-0.6) {pay for each lethe, in TAC};
+
+  \draw[link] (seat.east) -- ++(0.75,0) coordinate (fork);
+  \draw[flow] (fork) |- (turns.west);
+  \draw[flow] (fork) |- (draw.west);
+  \draw[flow] (turns.east) -- (tips.west);
+  \draw[flow] (draw.east) -- (pay.west);
+\end{tikzpicture}

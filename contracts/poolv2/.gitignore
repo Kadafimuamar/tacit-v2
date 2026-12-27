@@ -1,0 +1,4 @@
+# lib/forge-std and lib/solady are submodules pinned at the commits CI checks (git submodule update --init)
+out/
+cache/
+broadcast/

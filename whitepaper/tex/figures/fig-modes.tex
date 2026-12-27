@@ -1,0 +1,22 @@
+% Figure 3: fast mode and slow mode.
+\begin{tikzpicture}
+  \node[lab, font=\footnotesize\scshape] at (6.6,0.72) {user's device};
+  \node[box, minimum width=7.6cm, minimum height=0.8cm] (dev) at (6.6,0)
+    {prove one spend: Groth16 + garnish};
+  \node[soft, text width=3.3cm] (bat) at (9.4,-2.35)
+    {batcher: one\\hash-based proof\\of many garnishes};
+  \node[soft, minimum width=14.2cm, minimum height=0.85cm] (pool) at (6.6,-4.75)
+    {\textbf{V2 pool}: one tree of notes, one set of nullifiers, every asset};
+
+  % fast mode: straight to the pool
+  \draw[flow] (3.8,0 |- dev.south) -- (3.8,0 |- pool.north);
+  \node[lab, anchor=east] at (3.65,-1.0) {both proofs};
+  \node[lab, anchor=east] at (3.65,-3.85) {\textbf{fast mode}};
+
+  % slow mode: through the batcher
+  \draw[flow] (bat.north |- dev.south) -- (bat.north);
+  \node[lab, anchor=west] at (9.55,-1.0) {public words + garnish};
+  \draw[flow] (bat.south) -- (bat.south |- pool.north);
+  \node[lab, anchor=west, align=left] at (9.55,-3.85)
+    {\textbf{slow mode}: batch, then\\path + Groth16 per spend};
+\end{tikzpicture}

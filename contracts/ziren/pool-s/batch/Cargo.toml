@@ -1,0 +1,35 @@
+# Pool S batch guest, Ziren build: the one program whose proof the bridge's hash leg publishes on Ethereum. It checks up to 256 Ziren
+# proofs, each named by its program key and the SHA-256 of the values it committed, and commits one id for the whole set (src/main.rs).
+# `BridgeDualVerifier` takes a relay or mint statement when a branch shows it is one of a published set, so one publication covers
+# every step of a heavy Bitcoin block instead of one publication a step.
+# Guest runtime: z0r0z/Ziren e4e7f03c plus the zkm-lib identity patch, by the [patch] below, as for ../relay and ../mint; toolchain
+# zkmup 20260917. repro/ziren-guests-e4e7f03c.sh builds it at the fixed paths named here.
+[package]
+name = "pool-s-batch-ziren"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pool_s_batch_ziren"
+path = "src/main.rs"
+
+[dependencies]
+zkm-zkvm = { git = "https://github.com/ProjectZKM/Ziren", rev = "d991994cb289fa335270f2b8f214132ddc1bc5f8", features = ["verify"] }
+tiny-keccak = { version = "2.0.2", features = ["keccak"] }
+
+[workspace]
+
+[profile.release]
+overflow-checks = true
+
+# The same patched crates as ../relay (see its notes): Ziren's sha2 (the runtime hashes the committed values with it) and
+# tiny-keccak 2.0.2 with Keccak::v256 routed to Ziren's keccak precompile.
+[patch.crates-io]
+sha2 = { git = "https://github.com/ziren-patches/RustCrypto-hashes", package = "sha2", rev = "62d9223ba171ef6d5b637b275c4b982f56d0a949" }
+tiny-keccak = { path = "/root/k256fix/tiny-keccak" }
+
+# The guest RUNTIME is our Ziren fork's, checked out at /root/k256fix/ziren, as for ../relay.
+[patch."https://github.com/ProjectZKM/Ziren"]
+zkm-zkvm = { path = "/root/k256fix/ziren/crates/zkvm/entrypoint" }
+zkm-lib = { path = "/root/k256fix/ziren/crates/zkvm/lib" }
+zkm-primitives = { path = "/root/k256fix/ziren/crates/primitives" }

@@ -1,0 +1,133 @@
+From d025ff3eb6a0b432e1f3db9374c0c7e30d1eb7ac Mon Sep 17 00:00:00 2001
+From: z <z@local>
+Date: Sun, 20 Dec 2026 20:48:52 +0000
+Subject: [PATCH] tiny-keccak: ruta `Keccak::v256` a Ziren keccak esponja
+ yubian dentro zkvm, huanchong shuru hasta kakutei; otro nivel & shuchu
+ longitud guarda sencillo esponja; `zkm-lib` clava ya a `d991994c`
+
+---
+ Cargo.toml    |  7 ++++++
+ src/keccak.rs | 60 ++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 66 insertions(+), 1 deletion(-)
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 97c780e..ccb4370 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -91,3 +91,10 @@ tuple_hash = ["cshake"]
+ [badges.travis-ci]
+ branch = "master"
+ repository = "debris/tiny-keccak"
++
++# Ziren patch: the keccak sponge precompile, from the same Ziren commit the guest runtime (zkm-zkvm d991994c) is, so the
++# guest keeps exactly one zkm-lib. default-features off: only the keccak256 module is used.
++[target."cfg(target_os = \"zkvm\")".dependencies.zkm-lib]
++git = "https://github.com/ProjectZKM/Ziren"
++rev = "d991994cb289fa335270f2b8f214132ddc1bc5f8"
++default-features = false
+diff --git a/src/keccak.rs b/src/keccak.rs
+index a7db0b8..057e1e2 100644
+--- a/src/keccak.rs
++++ b/src/keccak.rs
+@@ -1,4 +1,13 @@
+-//! The `Keccak` hash functions.
++//! The `Keccak` hash functions defined in [`Keccak SHA3 submission`].
++//!
++//! Ziren patch: inside the Ziren zkVM (`target_os = "zkvm"`), `Keccak::v256()` with a 32-byte output is computed by
++//! Ziren's keccak sponge precompile (`zkm_lib::keccak256::keccak256`, syscall `KECCAK_SPONGE`). That precompile absorbs a
++//! whole padded message from a zero state in one call and has no resumable state, so the hasher buffers its input and
++//! hashes it once, at `finalize`. Every other case (`v224`, `v384`, `v512`, or `v256` finalized into an output other than
++//! 32 bytes) runs the unchanged software sponge, on the buffered input for `v256`. Results are the published crate's,
++//! byte for byte, for every input split and output length. Off the zkVM this file is the published crate's.
++//!
++//! [`Keccak SHA3 submission`]: https://keccak.team/files/Keccak-submission-3.pdf
+ 
+ use super::{bits_to_rate, keccakf::KeccakF, Hasher, KeccakState};
+ 
+@@ -14,7 +23,10 @@ use super::{bits_to_rate, keccakf::KeccakF, Hasher, KeccakState};
+ /// [`Keccak SHA3 submission`]: https://keccak.team/files/Keccak-submission-3.pdf
+ #[derive(Clone)]
+ pub struct Keccak {
++    #[cfg(not(target_os = "zkvm"))]
+     state: KeccakState<KeccakF>,
++    #[cfg(target_os = "zkvm")]
++    inner: zkvm::Inner,
+ }
+ 
+ impl Keccak {
+@@ -48,11 +60,38 @@ impl Keccak {
+         Keccak::new(512)
+     }
+ 
++    #[cfg(not(target_os = "zkvm"))]
+     fn new(bits: usize) -> Keccak {
+         Keccak {
+             state: KeccakState::new(bits_to_rate(bits), Self::DELIM),
+         }
+     }
++
++    #[cfg(target_os = "zkvm")]
++    fn new(bits: usize) -> Keccak {
++        let inner = if bits == 256 {
++            zkvm::Inner::V256(zkvm::Vec::new())
++        } else {
++            zkvm::Inner::Soft(KeccakState::new(bits_to_rate(bits), Self::DELIM))
++        };
++        Keccak { inner }
++    }
++}
++
++#[cfg(target_os = "zkvm")]
++mod zkvm {
++    extern crate alloc;
++    pub(super) use alloc::vec::Vec;
++
++    use super::super::{keccakf::KeccakF, KeccakState};
++
++    #[derive(Clone)]
++    pub(super) enum Inner {
++        /// `v256`: the input so far, hashed by the sponge precompile at `finalize`.
++        V256(Vec<u8>),
++        /// Every other security level: the software sponge, as published.
++        Soft(KeccakState<KeccakF>),
++    }
+ }
+ 
+ impl Hasher for Keccak {
+@@ -70,7 +109,13 @@ impl Hasher for Keccak {
+     /// # }
+     /// ```
+     fn update(&mut self, input: &[u8]) {
++        #[cfg(not(target_os = "zkvm"))]
+         self.state.update(input);
++        #[cfg(target_os = "zkvm")]
++        match &mut self.inner {
++            zkvm::Inner::V256(buf) => buf.extend_from_slice(input),
++            zkvm::Inner::Soft(state) => state.update(input),
++        }
+     }
+ 
+     /// Pad and squeeze the state to the output.
+@@ -88,6 +133,19 @@ impl Hasher for Keccak {
+     /// #
+     /// ```
+     fn finalize(self, output: &mut [u8]) {
++        #[cfg(not(target_os = "zkvm"))]
+         self.state.finalize(output);
++        #[cfg(target_os = "zkvm")]
++        match self.inner {
++            zkvm::Inner::V256(buf) if output.len() == 32 => {
++                output.copy_from_slice(&zkm_lib::keccak256::keccak256(&buf));
++            }
++            zkvm::Inner::V256(buf) => {
++                let mut state = KeccakState::<KeccakF>::new(bits_to_rate(256), Self::DELIM);
++                state.update(&buf);
++                state.finalize(output);
++            }
++            zkvm::Inner::Soft(state) => state.finalize(output),
++        }
+     }
+ }
+-- 
+2.34.1
+

@@ -1,0 +1,28 @@
+# Pool v2 (BLS12-381, EIP-2537): its own Foundry project, built apart from contracts/ so its settings and size checks
+# are its own.  cd contracts/poolv2 && forge test
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc = "0.8.39"
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 200
+bytecode_hash = "none"
+cbor_metadata = false
+fs_permissions = [{ access = "read", path = "../../tests/vectors" }, { access = "read", path = "./test/fixtures" }, { access = "read", path = "./out" }, { access = "read", path = "./smoke" }, { access = "read", path = "../../taxis" }, { access = "read-write", path = "./slow-mode" }, { access = "read", path = "./ziren-fri72/ziren-proving-run" }]
+# Slow mode's hash-only zk shrink verifier, vendored from zk-stages (test/slow/ZkVendorBuild.sol names the three files that are not
+# the commit's; vendor/zk-stages-4e76d7aa8/SHA256SUMS lists the files as they are here): built with via-IR exactly as zk-stages
+# builds it. Only these files take via-IR; the pool's own contracts keep the default pipeline.
+additional_compiler_profiles = [{ name = "zkir", via_ir = true }]
+compilation_restrictions = [{ paths = "vendor/zk-stages-4e76d7aa8/**", via_ir = true }]
+remappings = ["forge-std/=lib/forge-std/src/", "solady/=lib/solady/src/", "oz/=../../taxis/vault/lib/oz/", "taxis-vault/=../../taxis/vault/src/"]
+allow_paths = ["../../taxis/vault"]
+
+[fuzz]
+runs = 256
+
+[invariant]
+runs = 64
+depth = 64

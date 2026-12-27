@@ -1,0 +1,2052 @@
+From 65336f0becb406a65dd50b134dabc92e6014ee7d Mon Sep 17 00:00:00 2001
+From: Stephen Duan <81497928+eigmax@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 21:16:57 +0800
+Subject: [PATCH 1/3] core: portea upstream #633 `STACK_GUARD_FLOOR` a viddy ya
+ xian, guarda gizo yoroi pa viddy regression ce, llave no chongjian ya todavia
+
+---
+ .../executor/src/artifacts/mips_costs.json    |   4 +-
+ crates/core/executor/src/executor.rs          |  95 +++-
+ .../executor/src/jit_producer/platform.rs     |   1 +
+ crates/core/executor/src/program.rs           |  30 +-
+ crates/core/executor/src/syscalls/hint.rs     |   2 +-
+ crates/core/executor/src/tracing_vm.rs        |  40 ++
+ crates/core/jit/src/backends/x86/producer.rs  |   6 +
+ crates/core/machine/include/memory_global.hpp |   2 +
+ crates/core/machine/src/memory/global.rs      | 464 +++++++++++++++++-
+ crates/core/machine/src/memory/local.rs       |  48 ++
+ crates/core/machine/src/memory/program.rs     | 103 ++++
+ crates/core/machine/src/mips/forged_proofs.rs | 434 ++++++++++++++++
+ crates/core/machine/src/mips/mod.rs           |   3 +
+ crates/core/machine/src/utils/test_harness.rs | 142 ++++++
+ crates/go-runtime/zkvm_runtime/runtime.go     |  16 +-
+ .../go-runtime/zkvm_runtime/runtime_test.go   |   2 +-
+ crates/zkvm/entrypoint/src/lib.rs             |   4 +-
+ crates/zkvm/entrypoint/src/syscalls/memory.rs |  14 +-
+ docs/src/design/chips/memory.md               |   5 +-
+ docs/src/mips-vm/mips-vm.md                   |  11 +-
+ 20 files changed, 1386 insertions(+), 40 deletions(-)
+ create mode 100644 crates/core/machine/src/mips/forged_proofs.rs
+
+diff --git a/crates/core/executor/src/artifacts/mips_costs.json b/crates/core/executor/src/artifacts/mips_costs.json
+index 81c49955..bcc17218 100644
+--- a/crates/core/executor/src/artifacts/mips_costs.json
++++ b/crates/core/executor/src/artifacts/mips_costs.json
+@@ -32,7 +32,7 @@
+   "Bn254AddAssign": 1691,
+   "ShaCompress": 19920,
+   "Jump": 69,
+-  "MemoryGlobalInit": 18,
++  "MemoryGlobalInit": 19,
+   "ShiftRightImm": 80,
+   "KeccakSpongeControl": 1102,
+   "Bn254DoubleAssign": 1795,
+@@ -54,7 +54,7 @@
+   "ShiftLeftImm": 42,
+   "StoreNarrow": 52,
+   "LtImm": 44,
+-  "MemoryGlobalFinalize": 18,
++  "MemoryGlobalFinalize": 19,
+   "Bitwise": 33,
+   "MemoryLocal": 72,
+   "MemoryProgram": 9,
+diff --git a/crates/core/executor/src/executor.rs b/crates/core/executor/src/executor.rs
+index 2ef9736c..6926b607 100644
+--- a/crates/core/executor/src/executor.rs
++++ b/crates/core/executor/src/executor.rs
+@@ -4,7 +4,7 @@ use std::{
+     sync::Arc,
+ };
+ 
+-use super::program::MAX_MEMORY;
++use super::program::{in_stack_guard, MAX_MEMORY};
+ use hashbrown::HashMap;
+ use serde::{Deserialize, Serialize};
+ use thiserror::Error;
+@@ -182,6 +182,11 @@ pub struct Executor<'a> {
+     /// stream.
+     pub unconstrained: bool,
+ 
++    /// The first address in the stack guard band that a memory read or write reached. A load
++    /// or store is refused before it gets here, so this is set by a syscall alone, and the
++    /// syscall instruction then fails with `StackOverflow`.
++    pub stack_guard_hit: Option<u32>,
++
+     /// Whether we should write to the report.
+     pub print_report: bool,
+ 
+@@ -601,6 +606,11 @@ pub enum ExecutionError {
+     /// The execution failed due to an error in the underlying elliptic curve operation.
+     #[error("curve error: {0}")]
+     CurveError(CurveError),
++
++    /// A load or store reached the stack guard band below `STACK_FLOOR`: the stack
++    /// overflowed its region.
++    #[error("access to {0:#x} in the stack guard band: the stack overflowed")]
++    StackOverflow(u32),
+ }
+ 
+ impl<'a> Executor<'a> {
+@@ -674,6 +684,7 @@ impl<'a> Executor<'a> {
+             io_buf: HashMap::new(),
+             trace_buf,
+             unconstrained: false,
++            stack_guard_hit: None,
+             unconstrained_state: ForkState::default(),
+             syscall_map,
+             executor_mode: ExecutorMode::Trace,
+@@ -925,6 +936,9 @@ impl<'a> Executor<'a> {
+         timestamp: u32,
+         local_memory_access: Option<&mut nohash_hasher::IntMap<u32, MemoryLocalEvent>>,
+     ) -> MemoryReadRecord {
++        if in_stack_guard(addr) && self.stack_guard_hit.is_none() {
++            self.stack_guard_hit = Some(addr);
++        }
+         if let Some(flat) = self.flat_mem.as_deref_mut() {
+             let e = flat.get_mut(addr);
+             let prev = e.mem_value();
+@@ -1255,6 +1269,9 @@ impl<'a> Executor<'a> {
+         timestamp: u32,
+         local_memory_access: Option<&mut nohash_hasher::IntMap<u32, MemoryLocalEvent>>,
+     ) -> MemoryWriteRecord {
++        if in_stack_guard(addr) && self.stack_guard_hit.is_none() {
++            self.stack_guard_hit = Some(addr);
++        }
+         if let Some(flat) = self.flat_mem.as_deref_mut() {
+             let e = flat.get_mut(addr);
+             let prev = e.mem_value();
+@@ -2269,6 +2286,9 @@ impl<'a> Executor<'a> {
+                 if let Some(syscall_impl) = syscall_impl {
+                     crate::syscalls::precompiles::check_operands(syscall, b, c)?;
+                     let res = syscall_impl.execute(&mut precompile_rt, syscall, b, c)?;
++                    if let Some(addr) = precompile_rt.rt.stack_guard_hit {
++                        return Err(ExecutionError::StackOverflow(addr));
++                    }
+                     if let Some(r0) = res {
+                         a = r0;
+                     } else {
+@@ -2622,6 +2642,9 @@ impl<'a> Executor<'a> {
+         if aligned_addr + 3 > MAX_MEMORY as u32 {
+             return Err(ExecutionError::MemoryOutOfBoundsAccess(addr as u64));
+         }
++        if in_stack_guard(aligned_addr) {
++            return Err(ExecutionError::StackOverflow(addr));
++        }
+ 
+         let mem = self.mr_cpu(aligned_addr);
+         let rs = addr;
+@@ -2703,6 +2726,9 @@ impl<'a> Executor<'a> {
+         if aligned_addr + 3 > MAX_MEMORY as u32 {
+             return Err(ExecutionError::MemoryOutOfBoundsAccess(addr as u64));
+         }
++        if in_stack_guard(aligned_addr) {
++            return Err(ExecutionError::StackOverflow(addr));
++        }
+ 
+         let mem = match self.peek_replay_word() {
+             Some(mem) => mem,
+@@ -3884,6 +3910,73 @@ mod tests {
+         runtime.run_very_fast().unwrap();
+     }
+ 
++    /// A load or store in the stack guard band fails with `StackOverflow`, and the words on
++    /// either side of the band stay usable.
++    #[test]
++    fn an_access_in_the_stack_guard_band_is_refused() {
++        let run = |opcode, addr| {
++            let program = Program::new(
++                vec![
++                    Instruction::new(Opcode::ADD, 29, 0, 5, false, true),
++                    Instruction::new(opcode, 29, 0, addr, false, true),
++                ],
++                0,
++                0,
++            );
++            Executor::new(program, ZKMCoreOpts::default()).run()
++        };
++        for opcode in [Opcode::SW, Opcode::LW] {
++            for addr in [crate::STACK_GUARD_FLOOR - 4, crate::STACK_FLOOR] {
++                assert!(run(opcode, addr).is_ok(), "{opcode} at {addr:#x}");
++            }
++            for addr in [crate::STACK_GUARD_FLOOR, crate::STACK_FLOOR - 4] {
++                assert!(
++                    matches!(run(opcode, addr), Err(super::ExecutionError::StackOverflow(a)) if a == addr),
++                    "{opcode} at {addr:#x}"
++                );
++            }
++        }
++    }
++
++    /// A precompile that reaches the stack guard band fails the syscall with `StackOverflow`:
++    /// SHA_EXTEND reads `w[0..16]` and writes `w[16..64]`, so its first band access is the
++    /// first word of the 64 it covers that lies in the band.
++    #[test]
++    fn a_precompile_access_in_the_stack_guard_band_is_refused() {
++        let run = |w_ptr| {
++            let program = Program::new(
++                vec![
++                    Instruction::new(
++                        Opcode::ADD,
++                        2,
++                        0,
++                        super::SyscallCode::SHA_EXTEND as u32,
++                        false,
++                        true,
++                    ),
++                    Instruction::new(Opcode::ADD, 4, 0, w_ptr, false, true),
++                    Instruction::new(Opcode::SYSCALL, 2, 4, 5, false, false),
++                ],
++                0,
++                0,
++            );
++            Executor::new(program, ZKMCoreOpts::default()).run()
++        };
++        for w_ptr in [crate::STACK_GUARD_FLOOR - 256, crate::STACK_FLOOR] {
++            assert!(run(w_ptr).is_ok(), "w at {w_ptr:#x}");
++        }
++        for (w_ptr, first) in [
++            (crate::STACK_GUARD_FLOOR - 64, crate::STACK_GUARD_FLOOR),
++            (crate::STACK_GUARD_FLOOR - 4, crate::STACK_GUARD_FLOOR),
++            (crate::STACK_FLOOR - 4, crate::STACK_FLOOR - 4),
++        ] {
++            assert!(
++                matches!(run(w_ptr), Err(super::ExecutionError::StackOverflow(a)) if a == first),
++                "w at {w_ptr:#x}"
++            );
++        }
++    }
++
+     #[test]
+     fn test_max_memory_program_run() {
+         let program = max_memory_program();
+diff --git a/crates/core/executor/src/jit_producer/platform.rs b/crates/core/executor/src/jit_producer/platform.rs
+index d5264b5e..a04ae033 100644
+--- a/crates/core/executor/src/jit_producer/platform.rs
++++ b/crates/core/executor/src/jit_producer/platform.rs
+@@ -388,6 +388,7 @@ fn build(exec: &Executor<'_>) -> Built {
+         memory_local_slot: slot(MipsAirId::MemoryLocal),
+         memory_local_cost: exec.split_acct.cost(MipsAirId::MemoryLocal) as i64,
+         max_memory: MAX_MEMORY as u32,
++        stack_guard_hi: crate::STACK_GUARD_FLOOR >> 16,
+         syscall_handler: producer_handler,
+     };
+     match build_producer(&instrs, &plans, &cfg) {
+diff --git a/crates/core/executor/src/program.rs b/crates/core/executor/src/program.rs
+index 1b856e82..309f52f2 100644
+--- a/crates/core/executor/src/program.rs
++++ b/crates/core/executor/src/program.rs
+@@ -20,13 +20,31 @@ pub const INIT_SP: u32 = MAX_MEMORY as u32 - 0x4000;
+ pub const STACK_RESERVE: u32 = 0x0400_0000;
+ /// The lowest address of the stack's reserved region.
+ pub const STACK_FLOOR: u32 = MAX_MEMORY as u32 - STACK_RESERVE;
+-/// Size of the region input is read into, just below the stack's.
+-pub const INPUT_REGION_SIZE: u32 = 0x1000_0000;
++/// Size of the guard band directly below the stack's region.
++pub const STACK_GUARD_SIZE: u32 = 0x1_0000;
++/// The lowest address of the guard band, `[STACK_GUARD_FLOOR, STACK_FLOOR)`. No run may
++/// touch it, so a stack that grows past `STACK_FLOOR` stops there instead of running on
++/// into the input region and the heap. It is one value of an address's high 16 bits.
++pub const STACK_GUARD_FLOOR: u32 = STACK_FLOOR - STACK_GUARD_SIZE;
++/// Size of the region input is read into, just below the guard band.
++pub const INPUT_REGION_SIZE: u32 = 0x1000_0000 - STACK_GUARD_SIZE;
+ /// The lowest address of the input region, and the ceiling of the heap.
+-pub const INPUT_FLOOR: u32 = STACK_FLOOR - INPUT_REGION_SIZE;
+-/// Input is read only into `[INPUT_FLOOR, STACK_FLOOR)`, so an address outside it
+-/// that the image does not set starts at zero. Both ends are multiples of `2^24`.
+-const _: () = assert!(INPUT_FLOOR.is_multiple_of(1 << 24) && STACK_FLOOR.is_multiple_of(1 << 24));
++pub const INPUT_FLOOR: u32 = STACK_GUARD_FLOOR - INPUT_REGION_SIZE;
++/// Input is read only into `[INPUT_FLOOR, STACK_GUARD_FLOOR)`, so an address outside it
++/// that the image does not set starts at zero. `INPUT_FLOOR` and `STACK_FLOOR` are
++/// multiples of `2^24`; the guard band is the `2^16` bytes below `STACK_FLOOR`.
++const _: () = assert!(
++    INPUT_FLOOR.is_multiple_of(1 << 24)
++        && STACK_FLOOR.is_multiple_of(1 << 24)
++        && STACK_GUARD_SIZE == 1 << 16
++);
++
++/// Whether `addr` is in the stack guard band, `[STACK_GUARD_FLOOR, STACK_FLOOR)`.
++#[must_use]
++#[inline]
++pub const fn in_stack_guard(addr: u32) -> bool {
++    addr >> 16 == STACK_GUARD_FLOOR >> 16
++}
+ pub const WORD_SIZE: usize = core::mem::size_of::<u32>();
+ /// Upper bound on the instruction image, in words. See `Program::from`.
+ pub const MAX_INSTRUCTIONS: usize = 1 << 26;
+diff --git a/crates/core/executor/src/syscalls/hint.rs b/crates/core/executor/src/syscalls/hint.rs
+index 7a4936fb..f57fa439 100644
+--- a/crates/core/executor/src/syscalls/hint.rs
++++ b/crates/core/executor/src/syscalls/hint.rs
+@@ -52,7 +52,7 @@ impl Syscall for HintReadSyscall {
+         if vec.len() as u32 != len
+             || !ptr.is_multiple_of(4)
+             || ptr < crate::INPUT_FLOOR
+-            || ptr.checked_add(len).is_none_or(|end| end > crate::STACK_FLOOR)
++            || ptr.checked_add(len).is_none_or(|end| end > crate::STACK_GUARD_FLOOR)
+         {
+             log::error!(
+                 "Invalid hint read syscall arguments: ptr={}, len={}, vec_len={}",
+diff --git a/crates/core/executor/src/tracing_vm.rs b/crates/core/executor/src/tracing_vm.rs
+index a4ad8405..ec7ac967 100644
+--- a/crates/core/executor/src/tracing_vm.rs
++++ b/crates/core/executor/src/tracing_vm.rs
+@@ -1238,6 +1238,46 @@ mod tests {
+         Program::new(insns, pc_base, pc_base)
+     }
+ 
++    /// The native producer hands a store in the stack guard band to the interpreter, which
++    /// refuses it with `StackOverflow`, as a run on the interpreter alone does.
++    #[test]
++    fn producer_refuses_the_stack_guard_band_like_the_interpreter() {
++        use crate::instruction::Instruction;
++        use crate::minimal_trace::MinimalTrace;
++        use crate::opcode::Opcode;
++        use crate::{ExecutionError, Executor};
++        use std::sync::atomic::Ordering;
++
++        let pc_base = 0x1000_0000u32;
++        let addr = crate::STACK_FLOOR - 4;
++        let mut insns = vec![Instruction::new(Opcode::ADD, 1, 1, 1, false, true); 3000];
++        insns.push(Instruction::new(Opcode::SW, 1, 0, addr, false, true));
++        let program = Program::new(insns, pc_base, pc_base);
++        let run = |force_interpreter: bool| {
++            let mut exec = Executor::new(program.clone(), small_shards());
++            exec.force_interpreter = force_interpreter;
++            exec.minimal_trace_collector = Some(MinimalTrace::default());
++            loop {
++                if exec.execute_minimal()? {
++                    return Ok(());
++                }
++                exec.drain_sealed_chunks();
++            }
++        };
++        let before = crate::jit_producer::PRODUCER_BATCHES.load(Ordering::Relaxed);
++        for force_interpreter in [true, false] {
++            let result: Result<(), ExecutionError> = run(force_interpreter);
++            assert!(
++                matches!(result, Err(ExecutionError::StackOverflow(a)) if a == addr),
++                "force_interpreter = {force_interpreter}: {result:?}"
++            );
++        }
++        assert!(
++            crate::jit_producer::PRODUCER_BATCHES.load(Ordering::Relaxed) > before,
++            "the native producer declined this program"
++        );
++    }
++
+     fn small_shards() -> ZKMCoreOpts {
+         ZKMCoreOpts { shard_size: 1 << 12, shard_batch_size: 2, ..Default::default() }
+     }
+diff --git a/crates/core/jit/src/backends/x86/producer.rs b/crates/core/jit/src/backends/x86/producer.rs
+index dfd88e2c..7b94486f 100644
+--- a/crates/core/jit/src/backends/x86/producer.rs
++++ b/crates/core/jit/src/backends/x86/producer.rs
+@@ -149,6 +149,8 @@ pub struct ProducerConfig {
+     pub memory_local_cost: i64,
+     /// The executor's `MAX_MEMORY`: an aligned address at or past it traps.
+     pub max_memory: u32,
++    /// The high 16 bits of the executor's stack guard band: an address with them traps.
++    pub stack_guard_hi: u32,
+     /// Host handler behind the interpreter stub (runs one instruction).
+     pub syscall_handler: SyscallHandler,
+ }
+@@ -583,6 +585,10 @@ fn emit_memory_op(
+         ; and Rd(TEMP_A), -4
+         ; cmp Rd(TEMP_A), DWORD cfg.max_memory as i32
+         ; jae =>trap
++        ; mov ecx, Rd(TEMP_A)
++        ; shr ecx, 16
++        ; cmp ecx, DWORD cfg.stack_guard_hi as i32
++        ; je =>trap
+     );
+     if let Some(mask) = align_mask {
+         dynasm!(t.assembler ; .arch x64
+diff --git a/crates/core/machine/include/memory_global.hpp b/crates/core/machine/include/memory_global.hpp
+index e90803a9..25012c4b 100644
+--- a/crates/core/machine/include/memory_global.hpp
++++ b/crates/core/machine/include/memory_global.hpp
+@@ -23,6 +23,8 @@ namespace zkm_core_machine_sys::memory_global {
+         cols->addr[1] = F::from_canonical_u32(event->addr >> 16);
+         F top_distance = F::from_canonical_u32(0x7F00) - cols->addr[1];
+         cols->top_inv = top_distance == F::zero() ? F::zero() : top_distance.reciprocal();
++        F guard_distance = F::from_canonical_u32(0x7AFF) - cols->addr[1];
++        cols->guard_inv = guard_distance == F::zero() ? F::zero() : guard_distance.reciprocal();
+         for(uintptr_t i = 0 ; i < 4 ; i++) {
+             cols->value[i] = F::from_canonical_u32(((event->value) >> (8 * i)) & 0xff);
+         }
+diff --git a/crates/core/machine/src/memory/global.rs b/crates/core/machine/src/memory/global.rs
+index cca8bbeb..4bd92db5 100644
+--- a/crates/core/machine/src/memory/global.rs
++++ b/crates/core/machine/src/memory/global.rs
+@@ -10,7 +10,7 @@ use p3_field::{Field, PrimeCharacteristicRing, PrimeField32};
+ use p3_matrix::dense::RowMajorMatrix;
+ use p3_maybe_rayon::prelude::*;
+ use zkm_core_executor::events::{ByteLookupMap, ByteRecord, MemoryInitializeFinalizeEvent};
+-use zkm_core_executor::{ByteOpcode, ExecutionRecord, Program, INPUT_FLOOR, STACK_FLOOR};
++use zkm_core_executor::{ByteOpcode, ExecutionRecord, Program, INPUT_FLOOR, STACK_GUARD_FLOOR};
+ use zkm_derive::AlignedBorrow;
+ use zkm_pcs::{
+     air::{AirLookup, LookupScope, MachineAir, ZKMAirBuilder},
+@@ -28,14 +28,15 @@ use super::MemoryChipType;
+ /// The high limb of the largest address, `0x7F000000`: the field's order less one.
+ pub(crate) const TOP_ADDR_HI: u32 = 0x7F00;
+ 
+-/// The high limbs of [`INPUT_FLOOR`] and [`STACK_FLOOR`]: an Initialize row may hold a
+-/// nonzero value only at a high limb in `[INPUT_FLOOR_HI, STACK_FLOOR_HI)`.
++/// The high limbs of [`INPUT_FLOOR`] and [`STACK_GUARD_FLOOR`]: an Initialize row may hold a
++/// nonzero value only at a high limb in `[INPUT_FLOOR_HI, STACK_GUARD_HI)`, and no row may be
++/// at the high limb `STACK_GUARD_HI`, the stack guard band below the stack's region.
+ pub(crate) const INPUT_FLOOR_HI: u32 = INPUT_FLOOR >> 16;
+-pub(crate) const STACK_FLOOR_HI: u32 = STACK_FLOOR >> 16;
++pub(crate) const STACK_GUARD_HI: u32 = STACK_GUARD_FLOOR >> 16;
+ 
+ /// Whether an Initialize row of `event` holds its value under the flag that allows a
+ /// nonzero value: only where the value is nonzero, which an honest run has only for
+-/// input, read into `[INPUT_FLOOR, STACK_FLOOR)`.
++/// input, read into `[INPUT_FLOOR, STACK_GUARD_FLOOR)`.
+ const fn may_hold_value(event: &MemoryInitializeFinalizeEvent) -> bool {
+     event.value != 0
+ }
+@@ -95,7 +96,7 @@ fn row_blu_events(
+     }
+     if kind == MemoryChipType::Initialize && may_hold_value(event) {
+         blu.add_u16_range_check(hi.wrapping_sub(INPUT_FLOOR_HI) as u16);
+-        blu.add_u16_range_check((STACK_FLOOR_HI - 1).wrapping_sub(hi) as u16);
++        blu.add_u16_range_check((STACK_GUARD_HI - 1).wrapping_sub(hi) as u16);
+     }
+ }
+ 
+@@ -115,6 +116,13 @@ fn row_blu_events(
+ /// spell is therefore below the field's order, and two rows with different limbs name
+ /// different field elements.
+ ///
++/// # No address in the stack guard band
++///
++/// A real row holds the inverse of [`STACK_GUARD_HI`] less its high limb, so no row is at an
++/// address in `[STACK_GUARD_FLOOR, STACK_FLOOR)`. Every address a run touches outside the
++/// program image has a row, and the image is below `MAX_CODE_MEMORY` or at the initial stack
++/// top, so no load, store or precompile access of a provable run reaches the band.
++///
+ /// # The limbs a row receives are 16-bit limbs
+ ///
+ /// The comparison of `prev_addr` with `addr` reads the limbs of `prev_addr` as integers below
+@@ -276,7 +284,7 @@ impl<F: PrimeField32> MachineAir<F> for MemoryGlobalChip {
+ pub struct MemoryInitCols<T: Copy> {
+     /// The shard number of the memory access. An Initialize row sends no shard, and holds
+     /// here instead whether its value may be nonzero: a flag that puts the address in the
+-    /// input region, `[INPUT_FLOOR, STACK_FLOOR)`, by two range checks. Every other address
++    /// input region, `[INPUT_FLOOR, STACK_GUARD_FLOOR)`, by two range checks. Every other address
+     /// that is not in the program image starts at zero.
+     pub shard: T,
+ 
+@@ -290,6 +298,10 @@ pub struct MemoryInitCols<T: Copy> {
+     /// the top one. A row cannot hold it at the top high limb, and its low limb is then zero.
+     pub top_inv: T,
+ 
++    /// The inverse of [`STACK_GUARD_HI`] less `addr[1]` on a real row, which shows that the
++    /// address is not in the stack guard band.
++    pub guard_inv: T,
++
+     /// The row's place in the chain of the `MemoryGlobal*Control` bus, from zero.
+     pub index: T,
+ 
+@@ -349,6 +361,8 @@ impl<F: Field> MemoryInitCols<F> {
+         self.timestamp = F::from_u32(event.timestamp);
+         self.addr = [F::from_u32(lo), F::from_u32(hi)];
+         self.top_inv = (F::from_u32(TOP_ADDR_HI) - self.addr[1]).try_inverse().unwrap_or(F::ZERO);
++        self.guard_inv =
++            (F::from_u32(STACK_GUARD_HI) - self.addr[1]).try_inverse().unwrap_or(F::ZERO);
+         self.index = F::from_usize(index);
+         self.prev_addr = [F::from_u32(prev_lo), F::from_u32(prev_hi)];
+         self.prev_valid = F::from_bool(cmp.prev_valid);
+@@ -397,6 +411,10 @@ where
+             local.is_real,
+         );
+         builder.assert_zero(addr_lo * (AB::Expr::ONE - local.top_inv * top_distance));
++        builder.assert_eq(
++            local.guard_inv * (AB::Expr::from_u32(STACK_GUARD_HI) - addr_hi),
++            local.is_real,
++        );
+ 
+         let addr = addr_lo.into() + addr_hi.into() * AB::F::from_u32(1 << 16);
+         let value: [AB::Expr; 4] = local.value.map(Into::into);
+@@ -477,7 +495,7 @@ where
+             }
+             for distance in [
+                 AB::Expr::from(addr_hi) - AB::Expr::from_u32(INPUT_FLOOR_HI),
+-                AB::Expr::from_u32(STACK_FLOOR_HI - 1) - addr_hi,
++                AB::Expr::from_u32(STACK_GUARD_HI - 1) - addr_hi,
+             ] {
+                 builder.send_byte(
+                     AB::Expr::from_u8(ByteOpcode::U16Range as u8),
+@@ -501,7 +519,7 @@ mod tests {
+         utils::setup_logger,
+     };
+     use p3_koala_bear::KoalaBear;
+-    use zkm_core_executor::Executor;
++    use zkm_core_executor::{Executor, STACK_FLOOR};
+     use zkm_pcs::{
+         debug_lookups_with_all_chips, koala_bear_poseidon2::KoalaBearPoseidon2, StarkMachine,
+         ZKMCoreOpts,
+@@ -636,8 +654,8 @@ mod tests {
+     }
+ 
+     /// An Initialize row holds a nonzero value only under its flag, and the flag's range
+-    /// checks hold only at an address in `[INPUT_FLOOR, STACK_FLOOR)`: not at the registers,
+-    /// the heap, or the stack's reserved region.
++    /// checks hold only at an address in `[INPUT_FLOOR, STACK_GUARD_FLOOR)`: not at the
++    /// registers, the heap, or the stack's reserved region.
+     #[test]
+     fn only_an_input_address_starts_at_a_nonzero_value() {
+         let holds = |row: &[F]| {
+@@ -657,7 +675,7 @@ mod tests {
+             row
+         };
+ 
+-        for addr in [INPUT_FLOOR, INPUT_FLOOR + 0x10_0000, STACK_FLOOR - 4] {
++        for addr in [INPUT_FLOOR, INPUT_FLOOR + 0x10_0000, STACK_GUARD_FLOOR - 4] {
+             let row = chain_row(&[addr], addr - 1, 0, 7);
+             assert!(holds(&row) && in_range(&row), "{addr:#x}");
+             assert!(!holds(&without_flag(&row)), "{addr:#x}");
+@@ -694,6 +712,23 @@ mod tests {
+         }
+     }
+ 
++    /// No row of either kind is at an address in the stack guard band, whatever inverse it
++    /// holds, while the addresses on either side of the band have rows.
++    #[test]
++    fn no_row_is_in_the_stack_guard_band() {
++        for addr in [STACK_GUARD_FLOOR, STACK_GUARD_FLOOR + 0x8000, STACK_FLOOR - 4] {
++            let row = chain_row(&[addr], addr - 4, 0, 0);
++            for guard_inv in [F::ZERO, F::ONE, F::from_u32(STACK_GUARD_HI).inverse()] {
++                assert!(!holds_after(&row, |cols| cols.guard_inv = guard_inv), "{addr:#x}");
++            }
++        }
++        for addr in [STACK_GUARD_FLOOR - 4, STACK_FLOOR] {
++            let row = chain_row(&[addr], addr - 4, 0, 0);
++            assert!(holds_after(&row, |_| {}), "{addr:#x}");
++            assert!(!holds_after(&row, |cols| cols.guard_inv = F::ZERO), "{addr:#x}");
++        }
++    }
++
+     #[test]
+     fn only_the_row_at_the_start_of_the_chain_skips_the_comparison() {
+         let start = chain_row(&[0, 5], 0, 0, 0);
+@@ -790,4 +825,409 @@ mod tests {
+ 
+         crate::utils::run_test::<zkm_pcs::CpuProver<_, _>>(program).unwrap();
+     }
++
++    /// Rows appended after the last honest row of each memory table, proven and
++    /// checked by the honest verifier. MemoryGlobalInit and MemoryGlobalFinalize
++    /// list their addresses in increasing order as pairs of 16-bit limbs chained
++    /// over a control bus. A prover that wants an address in a table twice, or a
++    /// value that is not a word of bytes, appends one Initialize row and one
++    /// Finalize row of the same address and value, which close on the global
++    /// bus by themselves. Each row is completed the way the constraints ask: the
++    /// chain columns from the row before it, the Byte table multiplicities of
++    /// the range lookups it sends, and the public values of the last address
++    /// and of the row count. The appended address is outside the input region,
++    /// so it starts at zero: a pair with canonical limbs and a zero value
++    /// therefore verifies, and a forged pair is rejected at the check its test
++    /// names.
++    mod appended_rows {
++        use p3_field::PrimeField32;
++        use zkm_pcs::MachineProver;
++
++        use super::*;
++        use crate::utils::{
++            fibonacci_stdin, prove_edited, rejection, verify_core_proof, RawTraces,
++        };
++
++        const TABLES: [(&str, MemoryChipType); 2] = [
++            ("MemoryGlobalInit", MemoryChipType::Initialize),
++            ("MemoryGlobalFinalize", MemoryChipType::Finalize),
++        ];
++
++        /// The field's order.
++        const P: u32 = 0x7F00_0001;
++
++        /// What the verifier's rejection names for a row that breaks a
++        /// constraint, and for a shard whose lookups do not balance.
++        const BY_CONSTRAINTS: &str = "zerocheck";
++        const BY_LOOKUPS: &str = "LogUp-GKR";
++
++        /// Options that put the memory events of fibonacci in two shards of
++        /// their own: the Initialize rows and the first Finalize rows in one,
++        /// the other Finalize rows in the next, which has no Initialize row.
++        fn two_memory_shards() -> ZKMCoreOpts {
++            let mut opts = ZKMCoreOpts::default();
++            opts.split_opts.memory = 1 << 13;
++            opts.split_opts.combine_memory_threshold = 0;
++            opts
++        }
++
++        fn cols(row: &[F]) -> &MemoryInitCols<F> {
++            row.borrow()
++        }
++
++        /// The limbs of the integer `addr`, which need not be an address.
++        fn limbs_of(addr: u32) -> [F; 2] {
++            [F::from_u32(addr & 0xffff), F::from_u32(addr >> 16)]
++        }
++
++        fn bytes(value: [u32; 4]) -> [F; 4] {
++            value.map(F::from_u32)
++        }
++
++        /// The rows of a memory table before its padding.
++        fn real_rows(trace: &RowMajorMatrix<F>) -> usize {
++            trace.values.chunks(trace.width).take_while(|row| cols(row).is_real == F::ONE).count()
++        }
++
++        /// The shards with rows in the table `name`, in order.
++        fn shards_with(shards: &[RawTraces], name: &str) -> Vec<usize> {
++            (0..shards.len()).filter(|&i| shards[i].contains_key(name)).collect()
++        }
++
++        /// The last address of both memory tables, which end at the same one.
++        fn last_addr(shards: &[RawTraces]) -> u32 {
++            let last = TABLES.map(|(name, _)| {
++                let trace = &shards[*shards_with(shards, name).last().unwrap()][name];
++                let row = real_rows(trace) - 1;
++                let row = cols(&trace.values[row * trace.width..(row + 1) * trace.width]);
++                row.addr[0].as_canonical_u32() + (row.addr[1].as_canonical_u32() << 16)
++            });
++            assert_eq!(last[0], last[1], "the two memory tables end at different addresses");
++            last[0]
++        }
++
++        /// Adds `count` to the Byte table multiplicities of the range lookups
++        /// the chip of `kind` sends on `row`, for the tuples the table holds.
++        fn count_range_lookups(
++            byte: &mut RowMajorMatrix<F>,
++            kind: MemoryChipType,
++            row: &[F],
++            count: F,
++        ) {
++            let chip = zkm_pcs::Chip::<F, _>::new(MemoryGlobalChip::new(kind));
++            for lookup in chip.sends().iter().filter(|lookup| lookup.kind == LookupKind::Byte) {
++                let multiplicity = lookup.multiplicity.apply::<F, F>(&[], row);
++                let v: Vec<u32> = lookup
++                    .values
++                    .iter()
++                    .map(|value| value.apply::<F, F>(&[], row).as_canonical_u32())
++                    .collect();
++                let table_row = if v[0] == ByteOpcode::U8Range as u32 {
++                    (v[1] == 0 && v[2] == 0 && v[3] < 256 && v[4] < 256)
++                        .then_some((v[3] << 8) + v[4])
++                } else {
++                    assert_eq!(v[0], ByteOpcode::U16Range as u32, "a memory row sends ranges");
++                    (v[1] < 1 << 16 && v[2..] == [0, 0, 0]).then_some(v[1])
++                };
++                if let Some(table_row) = table_row {
++                    let byte_row: &mut crate::bytes::columns::ByteMultCols<F> =
++                        byte.row_mut(table_row as usize).borrow_mut();
++                    byte_row.multiplicities[v[0] as usize] += multiplicity * count;
++                }
++            }
++        }
++
++        /// The 32 public value elements whose two sums are `limbs`: the bits of
++        /// a limb below `2^16`, and otherwise the limb whole in the lowest
++        /// element of its half.
++        fn limb_elements(limbs: [F; 2]) -> [u32; 32] {
++            let mut elements = [0; 32];
++            for (half, limb) in elements.chunks_mut(16).zip(limbs) {
++                let limb = limb.as_canonical_u32();
++                if limb < 1 << 16 {
++                    for (i, bit) in half.iter_mut().enumerate() {
++                        *bit = (limb >> i) & 1;
++                    }
++                } else {
++                    half[0] = limb;
++                }
++            }
++            elements
++        }
++
++        /// Appends a row of address `addr` and value `value` to the table
++        /// `name`, after the last row of the last shard with rows of it,
++        /// completed as a compared row of the chain, then edited by `forge`.
++        /// The Byte table counts the range lookups it sends, and the public
++        /// values name its address as the table's last and count the row.
++        fn append_row(
++            shards: &mut [RawTraces],
++            records: &mut [ExecutionRecord],
++            (name, kind): (&str, MemoryChipType),
++            addr: [F; 2],
++            value: [F; 4],
++            forge: &impl Fn(&mut MemoryInitCols<F>),
++        ) {
++            let shard = *shards_with(shards, name).last().unwrap();
++            let trace = shards[shard].get_mut(name).unwrap();
++            let width = trace.width;
++            let rows = real_rows(trace);
++            if rows * width == trace.values.len() {
++                trace.values.resize((rows + 32) * width, F::ZERO);
++            }
++            let last = *cols(&trace.values[(rows - 1) * width..rows * width]);
++            let row = &mut trace.values[rows * width..(rows + 1) * width];
++            let new: &mut MemoryInitCols<F> = row.borrow_mut();
++            new.shard = F::ZERO;
++            new.timestamp = F::from_bool(kind == MemoryChipType::Initialize);
++            new.addr = addr;
++            new.top_inv = (F::from_u32(TOP_ADDR_HI) - addr[1]).try_inverse().unwrap_or(F::ZERO);
++            new.guard_inv =
++                (F::from_u32(STACK_GUARD_HI) - addr[1]).try_inverse().unwrap_or(F::ZERO);
++            new.index = last.index + F::ONE;
++            new.prev_addr = last.addr;
++            new.prev_valid = last.is_comp;
++            new.hi_differs = F::from_bool(addr[1] != last.addr[1]);
++            new.gap = if addr[1] != last.addr[1] {
++                addr[1] - last.addr[1]
++            } else {
++                addr[0] - last.addr[0]
++            };
++            new.value = value;
++            new.is_real = F::ONE;
++            new.is_comp = F::ONE;
++            new.zero_inv = (new.index + last.addr[0] + last.addr[1]).inverse();
++            forge(new);
++            let last_elements = limb_elements(new.addr);
++            let row = row.to_vec();
++            count_range_lookups(shards[shard].get_mut("Byte").unwrap(), kind, &row, F::ONE);
++
++            let counted =
++                MemoryInitializeFinalizeEvent { addr: 0, value: 0, shard: 0, timestamp: 0 };
++            for (i, record) in records.iter_mut().enumerate().skip(shard) {
++                let pv = &mut record.public_values;
++                let (events, previous, last) = match kind {
++                    MemoryChipType::Initialize => (
++                        &mut record.global_memory_initialize_events,
++                        &mut pv.previous_init_addr_bits,
++                        &mut pv.last_init_addr_bits,
++                    ),
++                    MemoryChipType::Finalize => (
++                        &mut record.global_memory_finalize_events,
++                        &mut pv.previous_finalize_addr_bits,
++                        &mut pv.last_finalize_addr_bits,
++                    ),
++                };
++                *last = last_elements;
++                if i == shard {
++                    events.push(counted);
++                } else {
++                    *previous = last_elements;
++                }
++            }
++        }
++
++        /// [`append_row`] to both memory tables.
++        fn append_pair(
++            shards: &mut [RawTraces],
++            records: &mut [ExecutionRecord],
++            addr: [F; 2],
++            value: [F; 4],
++            forge: impl Fn(&mut MemoryInitCols<F>),
++        ) {
++            for table in TABLES {
++                append_row(shards, records, table, addr, value, &forge);
++            }
++        }
++
++        /// The honest verifier's result on fibonacci in two memory shards,
++        /// proven after `edit` changed the shards' traces and records, with
++        /// the rejection named by [`rejection`].
++        fn verify_edited(
++            edit: impl FnOnce(&mut [RawTraces], &mut [ExecutionRecord]),
++        ) -> Result<(), String> {
++            let program = crate::programs::tests::fibonacci_program();
++            let prover = zkm_pcs::CpuProver::new(MipsAir::machine(KoalaBearPoseidon2::new()));
++            let proof = prove_edited(
++                &prover,
++                &program,
++                &fibonacci_stdin(),
++                two_memory_shards(),
++                edit,
++                |_, global| global.clone(),
++                1,
++            );
++            verify_core_proof(&program, &proof).map_err(|e| rejection(&e))
++        }
++
++        fn assert_rejected(res: Result<(), String>, check: &str, case: &str) {
++            match res {
++                Err(reason) => {
++                    assert!(reason.contains(check), "{case}: expected {check}: {reason}")
++                }
++                Ok(()) => panic!("{case}: verified"),
++            }
++        }
++
++        /// An appended pair with canonical limbs and a zero value verifies.
++        /// The program's last address is one word below `0x7F000000`, whose
++        /// high limb is the top one and whose low limb is zero, so that address
++        /// is the one a table can still take. The Initialize row goes in a
++        /// shard before the last, whose public values pass its address on
++        /// unchanged.
++        #[test]
++        fn a_canonical_pair_verifies() {
++            let res = verify_edited(|shards, records| {
++                let [init, finalize] = TABLES.map(|(name, _)| shards_with(shards, name));
++                assert!(finalize.len() >= 2, "the Finalize rows are in one shard");
++                assert!(init.last() < finalize.last(), "every memory shard has Initialize rows");
++                assert_eq!(last_addr(shards) + 4, TOP_ADDR_HI << 16);
++                append_pair(shards, records, limbs_of(TOP_ADDR_HI << 16), bytes([0; 4]), |_| {});
++            });
++            assert_eq!(res, Ok(()));
++        }
++
++        /// A second limb pair for an address a table already holds. The
++        /// integers the forged limbs spell are above every address, so the rows
++        /// compare as increasing, and the field element they send to the global
++        /// bus is the address of an honest row:
++        ///
++        /// * the address plus the field's order: the high limb is the top one
++        ///   and the low limb is not zero;
++        /// * the address plus twice the order: the high limb is above the top
++        ///   one;
++        /// * a high limb of minus one, which names the last honest address: the
++        ///   limb is not a 16-bit integer, and neither is its distance to the
++        ///   limb before.
++        #[test]
++        fn aliased_address_limbs_are_rejected() {
++            for case in 0..3 {
++                let res = verify_edited(|shards, records| {
++                    let init =
++                        &shards[shards_with(shards, "MemoryGlobalInit")[0]]["MemoryGlobalInit"];
++                    let second = cols(&init.values[init.width..2 * init.width]);
++                    let held = second.addr[0].as_canonical_u32()
++                        + (second.addr[1].as_canonical_u32() << 16);
++                    assert!(held > 0 && held < 1 << 16, "the second address is a register's");
++                    let last = last_addr(shards);
++                    let alias = match case {
++                        0 => limbs_of(held + P),
++                        1 => limbs_of(held + 2 * P),
++                        _ => [F::from_u32((last & 0xffff) - 1), -F::ONE],
++                    };
++                    let named = alias[0] + alias[1] * F::from_u32(1 << 16);
++                    assert_eq!(named, F::from_u32(if case < 2 { held } else { last }));
++                    append_pair(shards, records, alias, bytes([0; 4]), |_| {});
++                });
++                let check = if case == 0 { BY_CONSTRAINTS } else { BY_LOOKUPS };
++                assert_rejected(res, check, &format!("limb pair {case} of a held address"));
++            }
++        }
++
++        /// An appended pair that does not increase the address: the last
++        /// address again, the address one word below it, and the address one
++        /// high limb below it with `hi_differs` set. The gap is zero or wraps
++        /// below zero, so the gap less one is in no row of the range table.
++        #[test]
++        fn an_address_that_does_not_increase_is_rejected() {
++            for case in 0..3 {
++                let res = verify_edited(|shards, records| {
++                    let last = last_addr(shards);
++                    assert!(last & 0xffff >= 4 && last >> 16 >= 1);
++                    let addr = [last, last - 4, last - (1 << 16)][case];
++                    append_pair(shards, records, limbs_of(addr), bytes([0; 4]), |row| {
++                        assert_eq!(row.hi_differs, F::from_bool(case == 2));
++                    });
++                });
++                assert_rejected(res, BY_LOOKUPS, &format!("address {case} that does not increase"));
++            }
++        }
++
++        /// An appended pair at the largest address whose first value limb is
++        /// 256.
++        #[test]
++        fn a_value_limb_past_a_byte_is_rejected() {
++            let res = verify_edited(|shards, records| {
++                append_pair(
++                    shards,
++                    records,
++                    limbs_of(TOP_ADDR_HI << 16),
++                    bytes([256, 0, 0, 0]),
++                    |_| {},
++                );
++            });
++            assert_rejected(res, BY_LOOKUPS, "a value limb past a byte");
++        }
++
++        /// An appended pair that does not compare, with a value that is not
++        /// zero: a row may skip the comparison only at index zero after a zero
++        /// address, with address and value zero. In the first case the pair
++        /// repeats the last address and a canonical compared pair at the
++        /// largest address follows it, so the public values still receive
++        /// `is_comp = 1` from the last row and the row's constraints alone
++        /// reject; in the second the forged pair is at the largest address and
++        /// is the last row, and the control bus does not balance either.
++        #[test]
++        fn a_row_that_skips_the_comparison_is_rejected() {
++            for followed in [true, false] {
++                let res = verify_edited(|shards, records| {
++                    let top = limbs_of(TOP_ADDR_HI << 16);
++                    let addr = if followed { limbs_of(last_addr(shards)) } else { top };
++                    append_pair(shards, records, addr, bytes([9, 0, 0, 0]), |row| {
++                        row.is_comp = F::ZERO;
++                        row.zero_inv = F::ZERO;
++                    });
++                    if followed {
++                        append_pair(shards, records, top, bytes([0; 4]), |row| {
++                            assert_eq!(row.prev_valid, F::ZERO);
++                        });
++                    }
++                });
++                let check = if followed { BY_CONSTRAINTS } else { BY_LOOKUPS };
++                assert_rejected(res, check, &format!("comparison skipped, followed {followed}"));
++            }
++        }
++
++        /// The first Finalize row of the second memory shard takes the address
++        /// one word below the one the public values send it as its previous
++        /// address, with the rest of the row and the Byte table following. With
++        /// the shard's public values edited to send that address, the shards
++        /// verify: what rejects that statement is the equality of a shard's
++        /// previous address with the last address of the shard before it, which
++        /// the verifier of an execution checks over the shards. With the honest
++        /// public values the control bus of the shard does not balance.
++        #[test]
++        fn a_chain_broken_across_shards_is_rejected() {
++            let (name, kind) = TABLES[1];
++            for statement_follows in [true, false] {
++                let res = verify_edited(|shards, records| {
++                    let shard = shards_with(shards, name)[1];
++                    let trace = shards[shard].get_mut(name).unwrap();
++                    let width = trace.width;
++                    let honest = trace.values[..width].to_vec();
++                    let first: &mut MemoryInitCols<F> = trace.values[..width].borrow_mut();
++                    assert!(first.is_comp == F::ONE && first.index == F::ZERO);
++                    assert!(
++                        first.hi_differs == F::ZERO && first.prev_addr[0].as_canonical_u32() >= 4
++                    );
++                    first.prev_addr[0] -= F::from_u32(4);
++                    first.gap += F::from_u32(4);
++                    first.zero_inv = (first.prev_addr[0] + first.prev_addr[1]).inverse();
++                    let previous = limb_elements(first.prev_addr);
++                    let forged = trace.values[..width].to_vec();
++                    let byte = shards[shard].get_mut("Byte").unwrap();
++                    count_range_lookups(byte, kind, &honest, -F::ONE);
++                    count_range_lookups(byte, kind, &forged, F::ONE);
++                    if statement_follows {
++                        records[shard].public_values.previous_finalize_addr_bits = previous;
++                    }
++                });
++                if statement_follows {
++                    assert_eq!(res, Ok(()), "the shards of the edited statement");
++                } else {
++                    assert_rejected(res, BY_LOOKUPS, "a chain broken under the honest statement");
++                }
++            }
++        }
++    }
+ }
+diff --git a/crates/core/machine/src/memory/local.rs b/crates/core/machine/src/memory/local.rs
+index 96e022e2..bb00c5b4 100644
+--- a/crates/core/machine/src/memory/local.rs
++++ b/crates/core/machine/src/memory/local.rs
+@@ -447,4 +447,52 @@ mod tests {
+ 
+         RowMajorMatrix::new(values, NUM_MEMORY_LOCAL_INIT_COLS)
+     }
++
++    /// Whether the honest verifier accepts fibonacci, cut into several shards,
++    /// with its MemoryLocal traces edited by `edit`.
++    fn verifies_with_local_rows(edit: impl FnOnce(&mut [crate::utils::RawTraces])) -> bool {
++        use zkm_pcs::MachineProver;
++        let program = crate::programs::tests::fibonacci_program();
++        let prover = zkm_pcs::CpuProver::new(MipsAir::machine(KoalaBearPoseidon2::new()));
++        let proof = crate::utils::prove_edited(
++            &prover,
++            &program,
++            &crate::utils::fibonacci_stdin(),
++            crate::utils::multi_shard_opts(),
++            |shards, _| edit(shards),
++            |_, global| global.clone(),
++            1,
++        );
++        assert!(proof.shard_proofs.len() >= 2, "{} shards", proof.shard_proofs.len());
++        crate::utils::verify_core_proof(&program, &proof).is_ok()
++    }
++
++    /// A final value that a shard sends to the global memory bus off by one
++    /// is rejected.
++    #[test]
++    fn a_final_value_off_by_one_is_rejected() {
++        use core::borrow::BorrowMut;
++        use p3_field::PrimeCharacteristicRing;
++        assert!(!verifies_with_local_rows(|shards| {
++            let trace = shards[0].get_mut("MemoryLocal").unwrap();
++            let width = core::mem::size_of::<super::SingleMemoryLocal<u8>>();
++            let entry: &mut super::SingleMemoryLocal<KoalaBear> =
++                trace.values[..width].borrow_mut();
++            entry.final_value[0] += KoalaBear::ONE;
++        }));
++    }
++
++    /// Two shards that exchange their first local-memory rows leave the global
++    /// bus balanced, since its multiset of messages is the same, but not each
++    /// shard's local bus, so the proof is rejected.
++    #[test]
++    fn local_memory_rows_swapped_across_shards_are_rejected() {
++        assert!(!verifies_with_local_rows(|shards| {
++            let (first, rest) = shards.split_at_mut(1);
++            let a = first[0].get_mut("MemoryLocal").unwrap();
++            let b = rest[0].get_mut("MemoryLocal").unwrap();
++            let width = a.width;
++            a.values[..width].swap_with_slice(&mut b.values[..width]);
++        }));
++    }
+ }
+diff --git a/crates/core/machine/src/memory/program.rs b/crates/core/machine/src/memory/program.rs
+index 3fbb0be6..7f544cdb 100644
+--- a/crates/core/machine/src/memory/program.rs
++++ b/crates/core/machine/src/memory/program.rs
+@@ -201,3 +201,106 @@ where
+         );
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use core::borrow::BorrowMut;
++
++    use p3_field::PrimeCharacteristicRing;
++    use p3_koala_bear::KoalaBear;
++    use zkm_core_executor::ZKMContext;
++    use zkm_pcs::{
++        koala_bear_poseidon2::KoalaBearPoseidon2, CpuProver, MachineProver, ZKMCoreOpts,
++    };
++
++    use super::MemoryProgramMultCols;
++    use crate::{
++        mips::MipsAir,
++        programs::tests::fibonacci_program,
++        utils::{
++            fibonacci_stdin, multi_shard_opts, prove_edited, prove_with_context, verify_core_proof,
++            RawTraces,
++        },
++    };
++
++    fn prover() -> CpuProver<KoalaBearPoseidon2, MipsAir<KoalaBear>> {
++        CpuProver::new(MipsAir::machine(KoalaBearPoseidon2::new()))
++    }
++
++    /// Whether the honest verifier accepts fibonacci proven under `opts`, in
++    /// at least `shards` shards, with its MemoryProgram multiplicities set by
++    /// `edit`.
++    fn verifies_with_image_sent(
++        opts: ZKMCoreOpts,
++        shards: usize,
++        edit: impl FnOnce(&mut [RawTraces]),
++    ) -> bool {
++        let program = fibonacci_program();
++        let proof = prove_edited(
++            &prover(),
++            &program,
++            &fibonacci_stdin(),
++            opts,
++            |shards, _| edit(shards),
++            |_, global| global.clone(),
++            1,
++        );
++        assert!(proof.shard_proofs.len() >= shards, "{} shards", proof.shard_proofs.len());
++        verify_core_proof(&program, &proof).is_ok()
++    }
++
++    fn set_multiplicities(trace: &mut RawTraces, rows: usize, multiplicity: KoalaBear) {
++        let trace = trace.get_mut("MemoryProgram").unwrap();
++        let width = trace.width;
++        for row in trace.values.chunks_mut(width).take(rows) {
++            let cols: &mut MemoryProgramMultCols<KoalaBear> = row.borrow_mut();
++            cols.multiplicity = multiplicity;
++        }
++    }
++
++    /// The first shard sends the program image to the memory bus once; a first
++    /// shard that withholds it is rejected.
++    #[test]
++    fn the_first_shard_must_send_the_image() {
++        let rows = fibonacci_program().image.len();
++        assert!(!verifies_with_image_sent(ZKMCoreOpts::default(), 1, |shards| {
++            set_multiplicities(&mut shards[0], rows, KoalaBear::ZERO)
++        }));
++    }
++
++    /// A later shard that sends the image a second time is rejected.
++    #[test]
++    fn a_later_shard_must_not_send_the_image() {
++        let rows = fibonacci_program().image.len();
++        assert!(!verifies_with_image_sent(multi_shard_opts(), 2, |shards| {
++            set_multiplicities(&mut shards[1], rows, KoalaBear::ONE)
++        }));
++    }
++
++    /// A proof made over an altered image is rejected by the honest key, even
++    /// with the honest preprocessed commitment put in the proving key so the
++    /// transcripts agree.
++    #[test]
++    fn a_proof_over_an_altered_image_is_rejected() {
++        let program = fibonacci_program();
++        let mut altered = program.clone();
++        let (&addr, &word) = altered.image.iter().next_back().unwrap();
++        altered.image.insert(addr, word ^ 1);
++
++        let machine = MipsAir::machine(KoalaBearPoseidon2::new());
++        let (_, vk) = machine.setup(&program);
++        let prover = prover();
++        let (mut pk, _) = prover.setup(&altered);
++        pk.commit = vk.commit.clone();
++        let (proof, _, _) = prove_with_context::<KoalaBearPoseidon2, _>(
++            &prover,
++            &pk,
++            altered,
++            &fibonacci_stdin(),
++            ZKMCoreOpts::default(),
++            ZKMContext::default(),
++        )
++        .unwrap();
++        assert!(verify_core_proof(&program, &proof).is_err());
++    }
++}
+diff --git a/crates/core/machine/src/mips/forged_proofs.rs b/crates/core/machine/src/mips/forged_proofs.rs
+new file mode 100644
+index 00000000..21854b8e
+--- /dev/null
++++ b/crates/core/machine/src/mips/forged_proofs.rs
+@@ -0,0 +1,434 @@
++//! Core proofs a prover forged, each rejected by the honest verifier: shard
++//! proofs whose heights, sizes or openings are edited after proving, a proof
++//! checked under another program's key, and global rounds opened under
++//! another challenge or committed in the main round.
++
++use std::sync::OnceLock;
++
++use p3_field::PrimeCharacteristicRing;
++use p3_koala_bear::KoalaBear;
++use zkm_core_executor::{Program, ZKMContext};
++use zkm_pcs::{
++    koala_bear_poseidon2::KoalaBearPoseidon2, shard_level::shard_proof::EvaluationProof, CpuProver,
++    MachineProof, MachineProver, MachineVerificationError, ShardProof, StarkGenericConfig,
++    ZKMCoreOpts,
++};
++
++use crate::{
++    io::ZKMStdin,
++    mips::MipsAir,
++    programs::tests::{fibonacci_program, sha3_chain_program, simple_program},
++    utils::{
++        fibonacci_stdin, multi_shard_opts, prove_edited, prove_with_context, rejection,
++        shard_records, verify_core_proof, CoreGlobalChallenge,
++    },
++};
++
++type SC = KoalaBearPoseidon2;
++type EF = <SC as StarkGenericConfig>::Challenge;
++
++fn prover() -> CpuProver<SC, MipsAir<KoalaBear>> {
++    CpuProver::new(MipsAir::machine(KoalaBearPoseidon2::new()))
++}
++
++fn prove(program: &Program, stdin: &ZKMStdin) -> MachineProof<SC> {
++    let prover = prover();
++    let (pk, _) = prover.setup(program);
++    prove_with_context::<SC, _>(
++        &prover,
++        &pk,
++        program.clone(),
++        stdin,
++        ZKMCoreOpts::default(),
++        ZKMContext::default(),
++    )
++    .unwrap()
++    .0
++}
++
++/// The fibonacci program, or with `sha3` the sha3 chain, whose shards are
++/// uniform precompile shards.
++fn program(sha3: bool) -> Program {
++    if sha3 {
++        sha3_chain_program()
++    } else {
++        fibonacci_program()
++    }
++}
++
++/// An honest proof of [`program`], proven once and checked to verify, for the
++/// tests that forge copies of it.
++fn honest_proof(sha3: bool) -> &'static MachineProof<SC> {
++    static FIBONACCI: OnceLock<MachineProof<SC>> = OnceLock::new();
++    static SHA3: OnceLock<MachineProof<SC>> = OnceLock::new();
++    let (proof, stdin) =
++        if sha3 { (&SHA3, ZKMStdin::new()) } else { (&FIBONACCI, fibonacci_stdin()) };
++    proof.get_or_init(|| {
++        let proof = prove(&program(sha3), &stdin);
++        verify_core_proof(&program(sha3), &proof).unwrap();
++        proof
++    })
++}
++
++/// The honest verifier's reason for rejecting a copy of the honest proof of
++/// [`program`] that `forge` edited.
++fn rejection_of(sha3: bool, case: &str, forge: impl FnOnce(&mut MachineProof<SC>)) -> String {
++    let mut proof = honest_proof(sha3).clone();
++    forge(&mut proof);
++    let error = verify_core_proof(&program(sha3), &proof)
++        .err()
++        .unwrap_or_else(|| panic!("{case}: the forged proof verified"));
++    rejection(&error)
++}
++
++/// The shard, the position among the shard's openings and the name of the
++/// first chip of at least four rows. The openings are in the order of the
++/// chip names.
++fn tall_chip(proof: &MachineProof<SC>) -> (usize, usize, String) {
++    for (shard, proof) in proof.shard_proofs.iter().enumerate() {
++        let jagged = proof.jagged_shard_proof.as_ref();
++        for (chip, (name, opening)) in
++            jagged.chip_heights.keys().zip(&jagged.opened_values.chips).enumerate()
++        {
++            if opening.log_degree >= 2 && opening.quotient.first().is_some_and(|d| !d.is_empty()) {
++                return (shard, chip, name.clone());
++            }
++        }
++    }
++    panic!("no chip of four rows or more")
++}
++
++/// Makes chip `chip`, named `name`, claim `height` rows: in its opened degree
++/// bits, which are the bits of the height, big-endian, when `bits`; and in
++/// its log degree and the heights the transcript observes when `heights`.
++fn claim_height(
++    proof: &mut ShardProof<SC>,
++    chip: usize,
++    name: &str,
++    height: usize,
++    bits: bool,
++    heights: bool,
++) {
++    let jagged = proof.jagged_shard_proof.as_mut();
++    let opening = &mut jagged.opened_values.chips[chip];
++    if bits {
++        let len = opening.quotient[0].len();
++        for (i, bit) in opening.quotient[0].iter_mut().enumerate() {
++            *bit = EF::from_bool((height >> (len - 1 - i)) & 1 == 1);
++        }
++    }
++    if heights {
++        opening.log_degree = height.next_power_of_two().trailing_zeros() as usize;
++        jagged.chip_heights.insert(name.to_string(), height);
++    }
++}
++
++/// A chip that claims another height than its rows is rejected, whether the
++/// height is changed everywhere the proof carries it, only in the heights the
++/// transcript observes, or only in the opened degree bits.
++#[test]
++fn a_forged_chip_height_is_rejected() {
++    for sha3 in [false, true] {
++        let (shard, chip, name) = tall_chip(honest_proof(sha3));
++        let height = honest_proof(sha3).shard_proofs[shard].jagged_shard_proof.chip_heights[&name];
++        for (case, claimed, bits, heights) in [
++            ("taller", 2 * height, true, true),
++            ("shorter", height / 2, true, true),
++            ("taller in the transcript", height + 1, false, true),
++            ("taller in the degree bits", 2 * height, true, false),
++            ("shorter in the degree bits", height / 2, true, false),
++            ("empty in the degree bits", 0, true, false),
++        ] {
++            rejection_of(sha3, &format!("{name} {case}, sha3 {sha3}"), |proof| {
++                claim_height(&mut proof.shard_proofs[shard], chip, &name, claimed, bits, heights)
++            });
++        }
++    }
++}
++
++/// A chip a shard lacks is committed with no rows, and all its degree bits
++/// are zero; one whose degree bits claim two rows is rejected.
++#[test]
++fn a_missing_chip_that_claims_rows_is_rejected() {
++    let (shard, chip, name) = honest_proof(false)
++        .shard_proofs
++        .iter()
++        .enumerate()
++        .find_map(|(shard, proof)| {
++            let jagged = proof.jagged_shard_proof.as_ref();
++            jagged.chip_heights.keys().zip(&jagged.opened_values.chips).enumerate().find_map(
++                |(chip, (name, opening))| {
++                    let bits = opening.quotient.first()?;
++                    (!bits.is_empty() && bits.iter().all(|bit| *bit == EF::ZERO))
++                        .then(|| (shard, chip, name.clone()))
++                },
++            )
++        })
++        .expect("a shard lacks a chip");
++    rejection_of(false, &name, |proof| {
++        claim_height(&mut proof.shard_proofs[shard], chip, &name, 2, true, false)
++    });
++}
++
++/// A chip that claims one row more than the row cube holds is rejected by
++/// the bound on its height, before any other check reads the height.
++#[test]
++fn a_height_past_the_row_cube_is_rejected() {
++    let (shard, chip, name) = tall_chip(honest_proof(false));
++    let reason = rejection_of(false, "past the cube", |proof| {
++        let len = proof.shard_proofs[shard].jagged_shard_proof.opened_values.chips[chip].quotient
++            [0]
++        .len();
++        claim_height(&mut proof.shard_proofs[shard], chip, &name, (1 << (len - 1)) + 1, true, true)
++    });
++    assert!(reason.contains("is above the row cube"), "{reason}");
++}
++
++/// The main commitment binds the row and column count of every chip: a proof
++/// whose opening claims one more column for a chip, or moves the boundary
++/// between two chips' rows, is rejected.
++#[test]
++fn table_sizes_are_bound_to_the_main_commitment() {
++    rejection_of(false, "one more column", |proof| {
++        let packing = &mut first_bundle(proof).packing;
++        let chip = packing.column_counts.iter().position(|&c| c > 0).unwrap();
++        packing.column_counts[chip] += 1;
++    });
++    rejection_of(false, "a moved row boundary", |proof| {
++        let packing = &mut first_bundle(proof).packing;
++        assert!(packing.offsets.len() >= 3);
++        packing.offsets[1] += 1;
++    });
++}
++
++/// The opening of the first shard's main round.
++fn first_bundle(proof: &mut MachineProof<SC>) -> &mut zkm_pcs::jagged_pcs::jagged::JaggedPcsProof {
++    match &mut proof.shard_proofs[0].jagged_shard_proof.as_mut().evaluation_proof {
++        EvaluationProof::Bundle(bundle) => bundle,
++        _ => panic!("a core shard proof carries its opening as a bundle"),
++    }
++}
++
++/// A zerocheck point shorter than the four skip slots, or empty, is rejected
++/// with an error rather than read past its end.
++#[test]
++fn a_short_zerocheck_point_is_rejected() {
++    for len in [2, 0] {
++        let reason = rejection_of(false, &format!("a point of {len}"), |proof| {
++            let point = &mut proof.shard_proofs[0].jagged_shard_proof.as_mut().zerocheck_proof;
++            point.point_and_eval.0.truncate(len);
++        });
++        assert!(reason.contains("zerocheck point dim"), "{reason}");
++    }
++}
++
++/// The LogUp-GKR openings of a chip are as wide as its columns. A
++/// preprocessed opening appended to the main one, so the two still
++/// concatenate to the committed columns but split elsewhere, and a dropped
++/// preprocessed opening are both rejected by the width check.
++#[test]
++fn logup_openings_are_as_wide_as_the_chip() {
++    for (missing, expected) in [
++        (false, "LogUp-GKR main opening is"),
++        (true, "LogUp-GKR preprocessed opening is 0 columns"),
++    ] {
++        let reason = rejection_of(false, expected, |proof| {
++            let openings = &mut proof.shard_proofs[0]
++                .jagged_shard_proof
++                .as_mut()
++                .logup_gkr_proof
++                .logup_evaluations;
++            let opening = openings
++                .chip_openings
++                .values_mut()
++                .find(|o| {
++                    o.preprocessed_trace_evaluations_full.as_ref().is_some_and(|p| !p.is_empty())
++                })
++                .expect("a chip with preprocessed columns");
++            if missing {
++                opening.preprocessed_trace_evaluations_full = None;
++            } else {
++                let preprocessed = opening.preprocessed_trace_evaluations_full.clone().unwrap();
++                opening.main_trace_evaluations_full.as_mut().unwrap().extend(preprocessed);
++            }
++        });
++        assert!(reason.contains(expected), "{reason}");
++    }
++}
++
++/// The padding columns of a round are split one way, fixed by the round's
++/// cells: one row moved between two padding columns, or a padding column a
++/// row shorter, is rejected by that check.
++#[test]
++fn the_padding_columns_are_split_as_the_cells_fix() {
++    let reason = rejection_of(false, "padding split", |proof| {
++        let packing = &mut first_bundle(proof).packing;
++        let columns = packing.offsets.len() - 1;
++        let pads = packing.padding_heights.last_mut().expect("the main round has padding columns");
++        let first = pads.iter().position(|h| *h > 0).expect("the main round has a padding row");
++        pads[first] -= 1;
++        if first + 1 < pads.len() {
++            pads[first + 1] += 1;
++            packing.offsets[columns - pads.len() + first + 1] -= 1;
++        } else {
++            packing.offsets[columns] -= 1;
++            packing.total_values -= 1;
++        }
++    });
++    assert!(reason.contains("padding columns are not the split"), "{reason}");
++}
++
++/// The main round's committed area is the one its cells fix: a proof that
++/// claims one more stacking block is rejected before its opening is checked.
++#[test]
++fn the_committed_area_is_the_one_the_cells_fix() {
++    let reason = rejection_of(false, "committed area", |proof| {
++        let bundle = first_bundle(proof);
++        bundle.commit.area += 1 << bundle.commit.log_stacking_height;
++    });
++    assert!(reason.contains("the round's area is"), "{reason}");
++}
++
++/// A shard has exactly the machine's public value slots: one more, in both
++/// places the proof carries them, is rejected.
++#[test]
++fn a_shard_has_exactly_the_public_value_slots() {
++    let reason = rejection_of(false, "extra public value", |proof| {
++        let shard = &mut proof.shard_proofs[0];
++        shard.public_values.push(KoalaBear::ZERO);
++        shard.jagged_shard_proof.as_mut().public_values.push(KoalaBear::ZERO);
++    });
++    assert!(reason.contains("public_values length mismatch"), "{reason}");
++}
++
++/// A first shard whose proof drops the program image table to no rows is
++/// rejected.
++#[test]
++fn the_first_shard_holds_the_image_table() {
++    rejection_of(false, "image table of no rows", |proof| {
++        proof.shard_proofs[0].jagged_shard_proof.chip_heights.insert("MemoryProgram".into(), 0);
++    });
++}
++
++/// A proof of one program does not verify under the key of another, whose
++/// preprocessed commitment differs.
++#[test]
++fn a_proof_does_not_verify_under_another_programs_key() {
++    let machine = MipsAir::machine(KoalaBearPoseidon2::new());
++    let (_, simple) = machine.setup(&simple_program());
++    let (_, fibonacci) = machine.setup(&fibonacci_program());
++    assert_ne!(format!("{:?}", simple.commit), format!("{:?}", fibonacci.commit));
++
++    let proof = prove(&simple_program(), &ZKMStdin::new());
++    verify_core_proof(&simple_program(), &proof).unwrap();
++    assert!(verify_core_proof(&fibonacci_program(), &proof).is_err());
++}
++
++/// Fibonacci cut into several shards, each global proof opening up to
++/// `rounds` consecutive global rounds under the challenge `challenge` picks
++/// for the shard of its first round, from the one the chain fixes.
++fn prove_in_global_proofs(
++    prover: &CpuProver<SC, MipsAir<KoalaBear>>,
++    rounds: usize,
++    challenge: impl Fn(usize, &CoreGlobalChallenge) -> CoreGlobalChallenge,
++) -> MachineProof<SC> {
++    let proof = prove_edited(
++        prover,
++        &fibonacci_program(),
++        &fibonacci_stdin(),
++        multi_shard_opts(),
++        |_, _| {},
++        challenge,
++        rounds,
++    );
++    assert!(proof.shard_proofs.len() >= 2, "{} shards", proof.shard_proofs.len());
++    proof
++}
++
++/// The challenge of a global proof made from a digest other than the chain's
++/// `h_star`, carrying the honest proof of work.
++fn under_another_h_star(global: &CoreGlobalChallenge) -> CoreGlobalChallenge {
++    let machine = MipsAir::<KoalaBear>::machine(KoalaBearPoseidon2::new());
++    let mut h_star = global.h_star;
++    h_star[0] += KoalaBear::ONE;
++    let mut forged = zkm_pcs::logup_gkr::GlobalChallenge::grind(
++        machine.config().challenger(),
++        h_star,
++        machine.global_beta_seed_dim(),
++    );
++    forged.pow_witness = global.pow_witness;
++    forged
++}
++
++/// Global proofs that open one global round each, or several, close the
++/// global bus of an honest execution in several shards.
++#[test]
++fn global_proofs_of_one_or_several_rounds_verify() {
++    for rounds in [1, 3, zkm_pcs::logup_gkr::MAX_GLOBAL_ROUNDS_PER_PROOF] {
++        let proof = prove_in_global_proofs(&prover(), rounds, |_, global| global.clone());
++        let committed = proof
++            .shard_proofs
++            .iter()
++            .filter(|p| p.jagged_shard_proof.global_round().is_some())
++            .count();
++        let most = proof
++            .global_proofs
++            .iter()
++            .map(|p| p.jagged_shard_proof.preceding_rounds.len() + 1)
++            .max()
++            .unwrap_or(0);
++        assert!(committed >= 3 && most == rounds.min(committed), "{committed} rounds, {most}");
++        verify_core_proof(&fibonacci_program(), &proof).unwrap();
++    }
++}
++
++/// Every global proof but the first opens its rounds under a challenge from
++/// another `h_star`.
++#[test]
++fn a_global_proof_under_another_h_star_is_rejected() {
++    let proof = prove_in_global_proofs(&prover(), 3, |shard, global| {
++        if shard == 0 {
++            global.clone()
++        } else {
++            under_another_h_star(global)
++        }
++    });
++    assert!(matches!(
++        verify_core_proof(&fibonacci_program(), &proof),
++        Err(MachineVerificationError::InvalidGlobalProof(_))
++    ));
++}
++
++/// The last shard's global round is opened under a challenge from another
++/// `h_star`.
++#[test]
++fn a_shard_proven_under_another_h_star_is_rejected() {
++    let shards = shard_records::<SC, _>(
++        &prover(),
++        &fibonacci_program(),
++        &fibonacci_stdin(),
++        multi_shard_opts(),
++    )
++    .unwrap()
++    .len();
++    let proof = prove_in_global_proofs(&prover(), 1, |shard, global| {
++        if shard + 1 < shards {
++            global.clone()
++        } else {
++            under_another_h_star(global)
++        }
++    });
++    assert!(verify_core_proof(&fibonacci_program(), &proof).is_err());
++}
++
++/// A prover that commits MemoryLocal, whose messages are on the global bus,
++/// in the main round, after the global challenge is fixed, is rejected.
++#[test]
++fn a_global_chip_committed_in_the_main_round_is_rejected() {
++    let machine = MipsAir::machine(KoalaBearPoseidon2::new());
++    let mut round = machine.global_round().cloned().unwrap();
++    assert!(round.remove("MemoryLocal"));
++    let prover = CpuProver::new(machine.with_global_round(Some(round)));
++    let proof = prove_in_global_proofs(&prover, 1, |_, global| global.clone());
++    assert!(verify_core_proof(&fibonacci_program(), &proof).is_err());
++}
+diff --git a/crates/core/machine/src/mips/mod.rs b/crates/core/machine/src/mips/mod.rs
+index ca15e675..bab650f2 100644
+--- a/crates/core/machine/src/mips/mod.rs
++++ b/crates/core/machine/src/mips/mod.rs
+@@ -636,6 +636,9 @@ impl<F: PrimeField32> core::hash::Hash for MipsAir<F> {
+     }
+ }
+ 
++#[cfg(test)]
++mod forged_proofs;
++
+ #[cfg(test)]
+ #[allow(non_snake_case)]
+ pub mod tests {
+diff --git a/crates/core/machine/src/utils/test_harness.rs b/crates/core/machine/src/utils/test_harness.rs
+index 6658568a..2c4edc4e 100644
+--- a/crates/core/machine/src/utils/test_harness.rs
++++ b/crates/core/machine/src/utils/test_harness.rs
+@@ -171,3 +171,145 @@ pub fn pad_to_power_of_two<const N: usize, T: Clone + Default>(values: &mut Vec<
+     }
+     values.resize(n_real_rows.next_power_of_two() * N, T::default());
+ }
++
++/// The raw traces of one shard's chips, by chip name, before they are padded
++/// and committed.
++#[cfg(test)]
++pub type RawTraces = std::collections::BTreeMap<String, RowMajorMatrix<KoalaBear>>;
++
++/// The challenge a global proof of the core machine is made under.
++#[cfg(test)]
++pub type CoreGlobalChallenge = zkm_pcs::logup_gkr::GlobalChallenge<
++    KoalaBear,
++    <KoalaBearPoseidon2 as StarkGenericConfig>::Challenge,
++>;
++
++/// A core proof of `program` on `stdin` from a prover that deviates from the
++/// protocol. It traces the shards as [`prove_with_context`] does, then `edit`
++/// changes the shards' raw traces and records, in shard order, before
++/// anything is committed: the records hold the public values a shard is
++/// proven with. The edited global rounds are bound into the hash chain, and
++/// each global proof opens up to `rounds_per_proof` consecutive rounds under
++/// the challenge `challenge` returns for the shard of its first round, given
++/// the one the chain fixes.
++#[cfg(test)]
++pub fn prove_edited(
++    prover: &zkm_pcs::CpuProver<KoalaBearPoseidon2, MipsAir<KoalaBear>>,
++    program: &Program,
++    stdin: &ZKMStdin,
++    opts: ZKMCoreOpts,
++    edit: impl FnOnce(&mut [RawTraces], &mut [zkm_core_executor::ExecutionRecord]),
++    challenge: impl Fn(usize, &CoreGlobalChallenge) -> CoreGlobalChallenge,
++    rounds_per_proof: usize,
++) -> MachineProof<KoalaBearPoseidon2> {
++    use zkm_pcs::air::MachineAir;
++
++    let (pk, _) = prover.setup(program);
++    let mut records =
++        crate::utils::shard_records::<KoalaBearPoseidon2, _>(prover, program, stdin, opts).unwrap();
++    let mut raw: Vec<RawTraces> = records
++        .iter()
++        .map(|record| {
++            prover
++                .machine()
++                .shard_chips(record)
++                .map(|chip| {
++                    let trace = chip
++                        .generate_trace(record, &mut zkm_core_executor::ExecutionRecord::default())
++                        .unwrap();
++                    (chip.name(), trace)
++                })
++                .collect()
++        })
++        .collect();
++    edit(&mut raw, &mut records);
++
++    let cube = zkm_pcs::shard_level::verifier::JaggedShardVerifier::production_default()
++        .max_log_row_count as u32;
++    let traces: Vec<zkm_pcs::Traces<KoalaBear>> = raw
++        .into_iter()
++        .map(|shard| zkm_pcs::Traces {
++            named_traces: shard
++                .into_iter()
++                .map(|(name, trace)| (name, zkm_pcs::into_padded(trace, cube, None)))
++                .collect(),
++        })
++        .collect();
++
++    let mut challenger = prover.machine().config().challenger();
++    zkm_pcs::MachineProvingKey::observe_into(&pk, &mut challenger);
++    let (mut shard_proofs, tables): (Vec<_>, Vec<_>) = records
++        .iter()
++        .zip(traces)
++        .map(|(record, traces)| {
++            let data = prover.commit(record, traces, None);
++            let tables = prover.global_round_tables(&data);
++            (prover.open(&pk, data, &mut challenger.clone()).unwrap(), tables)
++        })
++        .unzip();
++    prover.machine().assign_global_chain_lanes(&mut shard_proofs);
++    let rounds = shard_proofs
++        .iter()
++        .map(|proof| prover.machine().global_round_binding(proof))
++        .collect::<Vec<_>>();
++    let global = prover
++        .machine()
++        .global_challenge(
++            &challenger,
++            rounds.iter().map(Option::as_ref),
++            shard_proofs.iter().map(|proof| proof.global_chain_lane),
++        )
++        .expect("the core machine has global lookups");
++
++    let (shards, committed): (Vec<_>, Vec<_>) = rounds
++        .iter()
++        .zip(tables)
++        .enumerate()
++        .filter_map(|(i, (round, tables))| Some((i, (round.as_ref()?, tables?))))
++        .unzip();
++    let global_proofs = prover
++        .machine()
++        .global_proof_groups(committed.iter().map(|(round, _)| *round), rounds_per_proof)
++        .into_iter()
++        .map(|group| {
++            let global = challenge(shards[group.start], &global);
++            prover.prove_global_rounds(&pk, &committed[group], &global, &challenger).unwrap()
++        })
++        .collect();
++    MachineProof { shard_proofs, global_proofs }
++}
++
++/// The honest verifier's result on `proof` as a proof of `program`.
++#[cfg(test)]
++pub fn verify_core_proof(
++    program: &Program,
++    proof: &MachineProof<KoalaBearPoseidon2>,
++) -> Result<(), MachineVerificationError<KoalaBearPoseidon2>> {
++    let machine = MipsAir::machine(KoalaBearPoseidon2::new());
++    let (_, vk) = machine.setup(program);
++    machine.verify(&vk, proof, &mut machine.config().challenger())
++}
++
++/// The input the fibonacci test program reads: the number of rounds.
++#[cfg(test)]
++pub fn fibonacci_stdin() -> ZKMStdin {
++    let mut stdin = ZKMStdin::new();
++    stdin.write(&10u32);
++    stdin
++}
++
++/// Options that cut the fibonacci test program into several shards.
++#[cfg(test)]
++pub fn multi_shard_opts() -> ZKMCoreOpts {
++    ZKMCoreOpts { shard_size: 1 << 10, ..ZKMCoreOpts::default() }
++}
++
++/// The verifier's reason for rejecting a proof: the shard verifier's own
++/// message for a shard proof, the error otherwise.
++#[cfg(test)]
++pub fn rejection(error: &MachineVerificationError<KoalaBearPoseidon2>) -> String {
++    match error {
++        MachineVerificationError::InvalidShardProof(inner) => inner.to_string(),
++        other => format!("{other:?}"),
++    }
++}
+diff --git a/crates/go-runtime/zkvm_runtime/runtime.go b/crates/go-runtime/zkvm_runtime/runtime.go
+index 242d08d9..da8b8ae6 100644
+--- a/crates/go-runtime/zkvm_runtime/runtime.go
++++ b/crates/go-runtime/zkvm_runtime/runtime.go
+@@ -96,20 +96,24 @@ func ReadHintVec() []byte {
+ var PublicValuesHasher hash.Hash = sha256.New()
+ var DeferredProofsDigest [8]uint32
+ 
+-// The input region, [INPUT_FLOOR, STACK_FLOOR): the 256 MiB below the stack's
+-// 64 MiB under MAX_MEMORY. A proof allows a word to start at a nonzero value
+-// only there, so every input is read there.
++// The input region, [INPUT_FLOOR, STACK_GUARD_FLOOR): the 256 MiB below the
++// stack's 64 MiB under MAX_MEMORY, less the 64 KiB guard band directly below
++// the stack, which a proof refuses any run to touch. A proof allows a word to
++// start at a nonzero value only in the input region, so every input is read
++// there.
+ const MAX_MEMORY int = 0x7f000000
+ const STACK_FLOOR int = MAX_MEMORY - 0x04000000
+-const INPUT_REGION_SIZE int = 0x10000000
+-const INPUT_FLOOR int = STACK_FLOOR - INPUT_REGION_SIZE
++const STACK_GUARD_SIZE int = 0x10000
++const STACK_GUARD_FLOOR int = STACK_FLOOR - STACK_GUARD_SIZE
++const INPUT_REGION_SIZE int = 0x10000000 - STACK_GUARD_SIZE
++const INPUT_FLOOR int = STACK_GUARD_FLOOR - INPUT_REGION_SIZE
+ 
+ var RESERVED_INPUT_PTR int = INPUT_FLOOR
+ 
+ // readReservedInput takes the next capacity bytes of the input region.
+ func readReservedInput(capacity int) int {
+ 	addr := RESERVED_INPUT_PTR
+-	if capacity < 0 || addr < INPUT_FLOOR || addr > STACK_FLOOR-capacity {
++	if capacity < 0 || addr < INPUT_FLOOR || addr > STACK_GUARD_FLOOR-capacity {
+ 		panic("input region overflowed")
+ 	}
+ 	RESERVED_INPUT_PTR = addr + capacity
+diff --git a/crates/go-runtime/zkvm_runtime/runtime_test.go b/crates/go-runtime/zkvm_runtime/runtime_test.go
+index d6f19382..a23f5523 100644
+--- a/crates/go-runtime/zkvm_runtime/runtime_test.go
++++ b/crates/go-runtime/zkvm_runtime/runtime_test.go
+@@ -23,7 +23,7 @@ func TestReadReservedInputPanicsOnOverflow(t *testing.T) {
+ 	oldPtr := RESERVED_INPUT_PTR
+ 	defer func() { RESERVED_INPUT_PTR = oldPtr }()
+ 
+-	RESERVED_INPUT_PTR = STACK_FLOOR - 8
++	RESERVED_INPUT_PTR = STACK_GUARD_FLOOR - 8
+ 	defer func() {
+ 		if r := recover(); r == nil {
+ 			t.Fatal("expected panic on overflow")
+diff --git a/crates/zkvm/entrypoint/src/lib.rs b/crates/zkvm/entrypoint/src/lib.rs
+index d050a148..542d801f 100644
+--- a/crates/zkvm/entrypoint/src/lib.rs
++++ b/crates/zkvm/entrypoint/src/lib.rs
+@@ -19,7 +19,7 @@ extern crate alloc;
+ #[cfg(target_os = "zkvm")]
+ pub mod allocators;
+ 
+-/// The next free address of the input region, `[INPUT_FLOOR, STACK_FLOOR)`.
++/// The next free address of the input region, `[INPUT_FLOOR, STACK_GUARD_FLOOR)`.
+ #[cfg(target_os = "zkvm")]
+ static mut INPUT_PTR: usize = syscalls::INPUT_FLOOR;
+ 
+@@ -62,7 +62,7 @@ pub extern "C" fn read_vec_raw() -> ReadVecResult {
+ 
+         let capacity = len.next_multiple_of(4);
+         let ptr = unsafe { INPUT_PTR };
+-        if capacity > syscalls::STACK_FLOOR - ptr {
++        if capacity > syscalls::STACK_GUARD_FLOOR - ptr {
+             panic!("Input region overflowed.")
+         }
+         unsafe { INPUT_PTR = ptr + capacity };
+diff --git a/crates/zkvm/entrypoint/src/syscalls/memory.rs b/crates/zkvm/entrypoint/src/syscalls/memory.rs
+index baa04743..62bf3c38 100644
+--- a/crates/zkvm/entrypoint/src/syscalls/memory.rs
++++ b/crates/zkvm/entrypoint/src/syscalls/memory.rs
+@@ -23,13 +23,21 @@ pub const STACK_RESERVE: usize = 0x0400_0000;
+ /// The lowest address of the stack's reserved region.
+ pub const STACK_FLOOR: usize = MAX_MEMORY - STACK_RESERVE;
+ 
+-/// Size of the region input is read into, just below the stack's. The proof
++/// Size of the guard band directly below the stack's region. A proof refuses
++/// any run that touches it, so a stack that grows past `STACK_FLOOR` stops
++/// there instead of running on into the input region and the heap.
++pub const STACK_GUARD_SIZE: usize = 0x1_0000;
++
++/// The lowest address of the guard band, `[STACK_GUARD_FLOOR, STACK_FLOOR)`.
++pub const STACK_GUARD_FLOOR: usize = STACK_FLOOR - STACK_GUARD_SIZE;
++
++/// Size of the region input is read into, just below the guard band. The proof
+ /// allows a nonzero first value only there, so every other word the program
+ /// touches, the heap's among them, starts at zero.
+-pub const INPUT_REGION_SIZE: usize = 0x1000_0000;
++pub const INPUT_REGION_SIZE: usize = 0x1000_0000 - STACK_GUARD_SIZE;
+ 
+ /// The lowest address of the input region, and the ceiling of the heap.
+-pub const INPUT_FLOOR: usize = STACK_FLOOR - INPUT_REGION_SIZE;
++pub const INPUT_FLOOR: usize = STACK_GUARD_FLOOR - INPUT_REGION_SIZE;
+ 
+ /// The live stack pointer, `$sp`.
+ #[inline(always)]
+diff --git a/docs/src/design/chips/memory.md b/docs/src/design/chips/memory.md
+index 0c863fb3..851875b3 100644
+--- a/docs/src/design/chips/memory.md
++++ b/docs/src/design/chips/memory.md
+@@ -68,8 +68,9 @@ Each address may be initialized and finalized once. Both chips enforce it the sa
+ - The address is two 16-bit limbs, both range-checked. The high limb is at most `0x7F00`, and when it equals `0x7F00` the low limb is zero, so the limbs spell an integer below the field's order and every address has exactly one limb pair. The largest address, `0x7F000000`, is provable.
+ - Consecutive rows are chained on a control bus (`MemoryGlobalInitControl` or `MemoryGlobalFinalizeControl`) carrying the index, the two address limbs and the valid flag, so a row compares against the limbs the row before it range-checked.
+ - Each row asserts `prev_addr < addr` by a range check of the difference of the first differing limbs, less one; no assignment accepts a pair that is not strictly increasing.
+-- A `MemoryGlobalInit` row holds a nonzero value only under a flag, kept in its unused `shard` column. The flag range-checks `addr[1] - 0x6B00` and `0x7AFF - addr[1]` to 16 bits, so it holds only at an address in the input region, `[0x6B000000, 0x7B000000)`. Every other address outside the program image, the registers, the heap and the stack's reserved region among them, starts at zero.
++- A `MemoryGlobalInit` row holds a nonzero value only under a flag, kept in its unused `shard` column. The flag range-checks `addr[1] - 0x6B00` and `0x7AFE - addr[1]` to 16 bits, so it holds only at an address in the input region, `[0x6B000000, 0x7AFF0000)`. Every other address outside the program image, the registers, the heap and the stack's reserved region among them, starts at zero.
++- No row is at an address in the stack guard band, `[0x7AFF0000, 0x7B000000)`: the inverse of `0x7AFF - addr[1]` shows that the high limb differs from `0x7AFF`. Since every touched address outside the program image has a row, no load, store or precompile access reaches the band, so a stack that grows past `0x7B000000` cannot be proved.
+ 
+-A row is 18 columns (it was 152 when the address, the previous address and the value were held as bits).
++A row is 19 columns (it was 152 when the address, the previous address and the value were held as bits).
+ 
+ The chain continues across shards: each shard's first row receives the previous shard's last address from the public values (`previous_init_addr_bits`, `last_init_addr_bits` and the finalize equivalents), and the leaf checks that the ranges of consecutive shards join. The public values hold an address as 32 bit elements; at the two ends of the control bus they send the two limbs those bits spell, the weighted sums of the low 16 and of the high 16 bits. The only row exempt from the comparison is the genesis row, index 0 with previous address 0, which initializes and finalizes address 0 to zero.
+diff --git a/docs/src/mips-vm/mips-vm.md b/docs/src/mips-vm/mips-vm.md
+index 1a0740d6..11a2f61e 100644
+--- a/docs/src/mips-vm/mips-vm.md
++++ b/docs/src/mips-vm/mips-vm.md
+@@ -37,18 +37,19 @@ After execution, the prover uses the execution record:
+ The memory layout for guest program is controlled by VM, runtime and toolchain.
+ ### Rust guest program
+ Two kinds of allocators are provided to rust guest program
+- - bump allocator: the heap grows up from `_end` and recycles freed small blocks. Program I/O is read into the input region below the stack, the only region where a proof allows a word to start at a nonzero value.
++ - bump allocator: the heap grows up from `_end` and recycles freed small blocks. Program I/O is read into the input region below the stack, the only region where a proof allows a word to start at a nonzero value. The 64 KiB stack guard between the two may never be touched: a stack that grows past `0x7b000000` makes the run fail instead of overwriting the input region and the heap.
+ 
+ |   Section	  |    Start	 |     Size	        |   Access		| Controlled-by |	
+ | ----------- | ---------- | ---------------- | ----------- | ------------- |
+ | registers 	|    0x00	   | 36	              |     rw      |     VM        |
+ | Stack	      | 0x7f000000 |0x4000000 (grows down to 0x7b000000)|		  rw      |   runtime     |
++| Stack guard | 0x7aff0000 | 0x10000          |     none    |     VM        |
+ | Code			  |            |                  |             |               |
+ |   .text	    |            |.text size        |     ro      |   toolchain   |
+ |   .rodata	  |            |.rodata size      |     ro      |   toolchain   |
+ |   .eh_frame	|            |.eh_frame size    |     ro      |   toolchain   |
+ |   .bss	    |            |.bss size         |     rw      |   toolchain   |
+-| Program I/O | 0x6b000000 | 0x10000000	      |     rw      |    runtime    |
++| Program I/O | 0x6b000000 | 0xfff0000	      |     rw      |    runtime    |
+ | Heap        |	_end       | 0x6b000000 - _end | rw         |    runtime    | 
+ 
+  - embedded allocator: the same layout, with a [TLS heap](https://github.com/rust-embedded/embedded-alloc) for heap management.
+@@ -57,12 +58,13 @@ Two kinds of allocators are provided to rust guest program
+ | ----------- | ---------- | ---------------- | ----------- | ------------- |
+ | registers 	|    0x00	   | 36	              |     rw      |     VM        |
+ | Stack	      | 0x7f000000 |0x4000000 (grows down to 0x7b000000)|		  rw      |   runtime     |
++| Stack guard | 0x7aff0000 | 0x10000          |     none    |     VM        |
+ | Code			  |            |                  |             |               |
+ |   .text	    |            |.text size        |     ro      |   toolchain   |
+ |   .rodata	  |            |.rodata size      |     ro      |   toolchain   |
+ |   .eh_frame	|            |.eh_frame size    |     ro      |   toolchain   |
+ |   .bss	    |            |.bss size         |     rw      |   toolchain   |
+-| Program I/O | 0x6b000000 | 0x10000000	      |     rw      |    runtime    |
++| Program I/O | 0x6b000000 | 0xfff0000	      |     rw      |    runtime    |
+ | Heap        |	_end       | 0x6b000000 - _end | rw         |    runtime    | 
+ 
+ ### Go guest program
+@@ -72,11 +74,12 @@ Go guest program is similar to embedded-mode rust guest program, except that the
+ | ----------- | ---------- | ---------------- | ----------- | ------------- |
+ | registers 	|    0x00	   | 36	              |     rw      |     VM        |
+ | Stack	      | 0x7f000000 |0x4000000 (grows down to 0x7b000000)|		  rw      |   runtime     |
++| Stack guard | 0x7aff0000 | 0x10000          |     none    |     VM        |
+ |   Initial args | 0x7effc000 |   0x4000      |     ro      |     VM        |
+ | Code			  |            |                  |             |               |
+ |   .text	    |            |.text size        |     ro      |   toolchain   |
+ |   .rodata	  |            |.rodata size      |     ro      |   toolchain   |
+ |   .eh_frame	|            |.eh_frame size    |     ro      |   toolchain   |
+ |   .bss	    |            |.bss size         |     rw      |   toolchain   |
+-| Program I/O | 0x6b000000 | 0x10000000	      |     rw      |    runtime    |
++| Program I/O | 0x6b000000 | 0xfff0000	      |     rw      |    runtime    |
+ | Heap        |	_end       | 0x3f000000 - _end | rw         |    runtime    |
+-- 
+2.39.3 (Apple Git-146)
+
+
+From 73b8827bd9022ec1c9f6435841ca02c6e4bd136c Mon Sep 17 00:00:00 2001
+From: z0r0z <repro@localhost>
+Date: Mon, 21 Dec 2026 07:26:22 +0800
+Subject: [PATCH 2/3] pcs: F1 ce en entero mensaje: `(main + c, aux - c)` gai
+ todo OOD responde, portea ya desde 524385d3 a esto xian's xiu
+
+---
+ crates/pcs/src/whir/zk.rs | 39 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+
+diff --git a/crates/pcs/src/whir/zk.rs b/crates/pcs/src/whir/zk.rs
+index 987397ea..3fc81ca5 100644
+--- a/crates/pcs/src/whir/zk.rs
++++ b/crates/pcs/src/whir/zk.rs
+@@ -2272,6 +2272,45 @@ mod structure_tests {
+         assert!(blind.is_empty(), "OOD answers blind to (main + c, aux − c): {blind:?}");
+     }
+ 
++    /// F1 on whole messages, the way the prover computes the answer: shifting
++    /// a folded oracle's main block by `+c` and its auxiliary block by `−c`
++    /// (seeds unchanged) changes every out-of-domain answer, at every stage
++    /// with OOD samples of every shipped schedule.  (Ported from the F1/F2
++    /// branch `hardened-f1f2-2026-12-21`, 524385d3, onto this line's fix.)
++    #[test]
++    fn the_ood_answer_sees_the_main_aux_shift() {
++        let mut rng = StdRng::seed_from_u64(0xf1);
++        for (name, cfg, lsh) in schedules() {
++            let stages = zk_stages(&cfg, lsh);
++            for s in 0..stages.len() - 1 {
++                if cfg.round_parameters[s].ood_samples == 0 {
++                    continue;
++                }
++                let next = stages[s + 1];
++                let answer = |pt: &[EF], pt_aux: &[EF], msg: &[EF]| {
++                    let main = &msg[next.main_offset()..next.aux_offset()];
++                    let aux = &msg[next.aux_offset()..];
++                    dot(&eq_lsb(pt), main) + dot(&eq_lsb(pt_aux)[..next.aux_len()], aux)
++                };
++                let msg: Vec<EF> = (0..next.len()).map(|_| rand_ef(&mut rng)).collect();
++                let c = rand_ef(&mut rng);
++                let mut shifted = msg.clone();
++                shifted[next.main_offset()..next.aux_offset()].iter_mut().for_each(|x| *x += c);
++                shifted[next.aux_offset()..].iter_mut().for_each(|x| *x -= c);
++                for _ in 0..4 {
++                    let pt: Vec<EF> = (0..next.main_vars()).map(|_| rand_ef(&mut rng)).collect();
++                    let pt_aux: Vec<EF> = (0..next.aux_vars()).map(|_| rand_ef(&mut rng)).collect();
++                    assert_ne!(
++                        answer(&pt, &pt_aux, &msg),
++                        answer(&pt, &pt_aux, &shifted),
++                        "{name} stage {}: the answer is blind to (main + c, aux − c)",
++                        s + 1
++                    );
++                }
++            }
++        }
++    }
++
+     /// No folded stage of any shipped schedule has a power-of-two auxiliary
+     /// block (the input stage has no OOD answers, but is checked as well).
+     #[test]
+-- 
+2.39.3 (Apple Git-146)
+
+
+From e4e7f03c011e212d96bebd223108c6f61536949c Mon Sep 17 00:00:00 2001
+From: z0r0z <repro@localhost>
+Date: Mon, 21 Dec 2026 09:40:35 +0800
+Subject: [PATCH 3/3] notes: bing rizhi: fang ya en esto xian, F1/F2 elige,
+ #633 mujun, llave todavia rancio
+
+---
+ notes/merge-log.md | 78 ++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 78 insertions(+)
+ create mode 100644 notes/merge-log.md
+
+diff --git a/notes/merge-log.md b/notes/merge-log.md
+new file mode 100644
+index 00000000..de78433d
+--- /dev/null
++++ b/notes/merge-log.md
+@@ -0,0 +1,78 @@
++# Merge log: audited line + hardened recursion + F1/F2 + upstream #633
++
++Branch `audited-hardened-2026-12-21`, from `9dad0989` (the audited line beta's fork 759024ee sits on).
++
++## 1. What the hardened line holds that 9dad0989 lacks: nothing but 524385d3
++
++`git cherry -v 9dad0989 524385d3`: of the 51 non-merge commits d991994c..524385d3, 49 are patch-equivalent to
++commits already on the 9dad0989 line (cherry-picked there before the 12-16 freeze), for example:
++
++| hardened line | on 9dad0989 | what |
++|---|---|---|
++| fc1f5dc9 | f59319c7 | Poseidon2 KoalaBear 8+30 rounds, new constants, every mirror (C++, Go, AIR) |
++| e6a140ac | bdbb4b73 | profile records the round count |
++| bfb8952d | 67b5f240 | key map and root for the 30-round Poseidon2 |
++| c7e7058a | 235756ce | Q6 compact schedule: folds [3,4,4,3,3], rates [6,7,9,10,11], m 1, 145-bit target, grind 28 |
++| f33d3adf .. d91d4ff3 | 56940182 .. 1c075393 | the zk compact shrink ring, strict decoder, zk rec steps 4/5 |
++
++The 50th, 80c4a22c, differs from its counterpart b17f0fb0 only in `lib.rs` context (merge order); the content is the same.
++
++A line-level check (every line c7e7058 adds since d991994c, looked up in the 9dad0989 file) leaves 51 lines in 11 files.
++Each was changed later on the 9dad line on purpose, none dropped by accident:
++
++- `whir/zk.rs`, `zk_budget.rs`, `soundcalc_params.rs`, `zk_test_hooks.rs`: the older zk shrink schedule (m 3, rates
++  [6,9,12,14]) that the 9dad line replaced (77f48cc8: m 1, rates [6,9,11,13], zero-credit floor), the pre-F1/F2 forms
++  (d73ef516), the `simulation_bits` budget field (bff00a68), the per-family hooks (d73ef516), rustfmt reflows.
++- `zk_whir_circuit.rs`: the `folding_pow` count before the γ⋆ grind (d73ef516).
++- `profile.rs`: the profile digest moved with later schedule changes.
++- `lib.rs`: the hook opt-in moved to `test_hooks_opt_in` (e2ed5f73).
++- `row_gkr/first_layer.rs`: the preprocessed-row selection changed by audit fix 29efa29d.
++- `zk_p2.rs`, `ZK-OOD-SEEDS.md`, `ZK-P2-RING.md`: follow-ups of the above.
++
++So the hardening (Poseidon2 8+30, Q6, zk compact shrink) is already in 9dad0989. Nothing of it is ported again.
++
++## 2. A real `git merge 524385d3` would break the audited tree
++
++Tried and aborted (`git merge --no-commit 524385d3`): 23 conflicted files (11 add/add), and git's one clean
++auto-merge, `crates/pcs/src/jagged_eval_sumcheck.rs`, re-adds a second copy of `verify_jagged_evaluation_full`
++(the audit commit 27002e68 had already moved and changed it): the merge result does not compile. Every conflict
++is the same pair: an older form of a hardening commit (c7e7058 side) against its later form on the 9dad line.
++Resolution for all of them: the 9dad0989 side. No merge commit is recorded, so nobody reads "contains 524385d3"
++off the graph.
++
++## 3. F1/F2: the audited line already has its own fix; 524385d3 is not stacked on it
++
++| | 9dad0989 (d73ef516 + 77f48cc8 + 9e3baf0f + e2ed5f73, in the 12-16 audit scope) | 524385d3 (12-21, on c7e7058, not reviewed) |
++|---|---|---|
++| F1 (OOD blind to `(main + c, aux - c)` when `aux_len` is a power of two) | one more uniform pad row when `aux·width` is a power of two (`zk_stages`); `aux_vars` stays `ceil_log2(aux_len)` | `aux_vars = ceil_log2(aux_len + 1)`; geometry unchanged |
++| F2 (γ⋆ step unground) | grind `final_mix_pow_bits = min(final_pow_bits, 14)` before γ⋆, last `folding_pow` entry; resolver asserts `terminal_mix_credit >= target` | grind the last fold step's bits (27) before γ⋆, last `folding_pow` entry; resolver asserts `zk_gamma_star_bits >= target` |
++| key tag | `ziren-zk-compact-shrink-key-v2` | `ziren-zk-compact-shrink-key-v2` |
++| schedule it was sized for | m 1, rates [6,9,11,13] (this line's) | m 3, rates [6,9,12,14] (c7e7058's) |
++
++Both fixes in one tree would grind γ⋆ twice and change F1 twice. Kept: 9dad0989's (audited, sized for the schedule
++this line ships, with its own tests: `every_ood_sample_separates_main_from_aux`, `no_stage_has_a_power_of_two_aux_block`,
++`ood_pad_weight_matrix_has_full_rank`, `the_final_mix_meets_the_target`, `a_zero_bit_terminal_mix_grind_accepts_only_zero`).
++Ported from 524385d3: its whole-message F1 test (`the_ood_answer_sees_the_main_aux_shift`, adapted: no c7e7058 baseline).
++524385d3's 27-bit γ⋆ grind (it lets the Solidity stages pin every PoW at 27, review H-2) is NOT taken: on this line
++the γ⋆ PoW is 14 bits, so the stream verifier must pin that index at 14 (see the format delta in the report).
++
++## 4. Upstream #633 (stack guard band), cherry-picked as 57f5f8dc -> 65336f0b
++
++| file | upstream #633 | audited line | resolution |
++|---|---|---|---|
++| `core/executor/src/artifacts/mips_costs.json` | `MemoryGlobalInit`/`Finalize` 18 -> 19 | `Jump` 50 -> 69 (call/return work) | both: `Jump` 69, `MemoryGlobal*` 19 |
++| `core/machine/src/memory/global.rs` (tests) | adds `no_row_is_in_the_stack_guard_band` | added `a_low_data_word_cannot_start_at_a_prover_value` (4b93f8a8) at the same place | both tests kept |
++| `core/machine/src/utils/forgery_harness.rs` | deleted (its cases moved to `mips/forged_proofs.rs`) | modified: declares `forgery_harness/audit_regressions.rs`, the audit regression suite, which uses its helpers | kept, so the audit regressions still build and run |
++| `core/machine/src/utils/mod.rs` | drops `mod forgery_harness` (auto-merged) | | line restored, same reason |
++| `prover/vk_map.bin`, `verifier/bn254-vk/vk_root.bin` | upstream's regenerated map/root (for upstream's tree, unusable here) | 9dad0989's | 9dad0989's, NOT regenerated (see below) |
++
++Everything else in #633 applied cleanly: executor band checks (`StackOverflow`), `STACK_GUARD_FLOOR` and the input
++region ending at the band (executor, hint syscall, Rust entrypoint, Go runtime; `INPUT_FLOOR` itself is unchanged, so
++beta's ELF reads input where it always did), the `guard_inv` column in `MemoryGlobalInit/Finalize` (C++ mirror too),
++`forged_proofs.rs`, `test_harness.rs`, docs.
++
++**Keys:** #633 adds a column to the global memory chips, so every normalize and global-round key whose shard holds them
++changes (upstream: 3,507 of 41,911). The catalog (`vk_map.bin`, `vk_profile`, `vk_root.bin`) on this branch is still
++9dad0989's and is stale for this tree. The final catalog needs the full regeneration (`build_compress_vks` over all
++shapes, `merge_vk_maps`, `write_vk_root`; the 12-16 run did it in ~20 min on rented 192+128-core boxes). Until then
++this branch must not prove anything for production.
+-- 
+2.39.3 (Apple Git-146)
+

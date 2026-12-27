@@ -1,0 +1,13 @@
+[package]
+name = "ziren-vkey"
+version = "0.1.0"
+edition = "2021"
+description = "Prints a Ziren program key (bytes32 and the eight-word zkm_vk_digest): of a vk.bin, the key in it; of an ELF, the key zkm-sdk c7e7058 derives, which is NOT the e4e7f03c key the pool and bridge guests are pinned under"
+publish = false
+
+[dependencies]
+# The hardened host SDK the pool and bridge hosts use (z0r0z/Ziren c7e7058).
+zkm-sdk = { git = "https://github.com/z0r0z/Ziren.git", rev = "c7e7058a9eb9c2dafcb6025eabe46275bc021d77" }
+bincode = "1.3.3"
+
+[workspace]

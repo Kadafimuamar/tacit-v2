@@ -1,0 +1,32 @@
+% Figure 8: minting and redeeming txBTC.
+\begin{tikzpicture}
+  % lanes
+  \fill[lane] (0,-0.68) rectangle (15.9,0.68);
+  \fill[lane] (0,-4.75) rectangle (15.9,-1.75);
+  \node[lanename] at (0.22,0) {Bitcoin};
+  \node[lanename] at (0.22,-2.5) {Ethereum};
+
+  % Bitcoin
+  \node[box] (pay) at (3.7,0) {pay the lethe,\\exactly its size};
+  \node[box] (spend) at (14.35,0) {spend the lethe};
+  \draw[line width=0.7pt, dash pattern=on 0.7pt off 3pt, line cap=round] (pay) -- (spend);
+
+  % Ethereum
+  \node[box] (rec) at (3.7,-2.5) {receipt NFT};
+  \node[box] (vault) at (6.35,-2.5) {vault units};
+  \node[box] (tok) at (8.65,-2.5) {txBTC};
+  \node[box] (note) at (10.95,-2.5) {private note};
+  \node[box] (red) at (10.95,-4.05) {redeem: burn a receipt, name a secret};
+  \node[box] (gate) at (14.35,-2.5) {gate program};
+  \draw[flow] (rec) -- (vault);
+  \draw[flow] (vault) -- (tok);
+  \draw[flow] (tok) -- (note);
+  \draw[flow] (note) -- (red);
+  \draw[flow] (red.east) -| (gate.south);
+
+  % crossings
+  \draw[xing] (pay.south) -- (rec.north);
+  \node[lab, anchor=west] at (3.85,-1.215) {shown through the header relay};
+  \draw[xing] (gate.north) -- (spend.south);
+  \node[lab, anchor=east] at (14.2,-1.215) {the proof decrypts every share};
+\end{tikzpicture}

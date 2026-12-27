@@ -1,0 +1,27 @@
+% Figure 9: an adaptor swap.
+\begin{tikzpicture}
+  % lanes
+  \fill[lane] (0,-0.68) rectangle (15.9,0.68);
+  \fill[lane] (0,-3.38) rectangle (15.9,-2.02);
+  \node[lanename] at (0.22,0) {Ethereum};
+  \node[lanename] at (0.22,-2.7) {Bitcoin};
+  \tikzset{act/.style={fill=softgray, inner xsep=4pt, inner ysep=3pt}}
+
+  % Ethereum
+  \node[box] (n1) at (3.3,0) {pool note};
+  \node[box] (esc) at (6.2,0) {escrow,\\locked to $T$};
+  \node[box] (n2) at (14.2,0) {private note for\\the claimer};
+  \draw[flow] (n1) -- (esc);
+  \draw[flow] (esc) -- node[act, pos=0.5] (claim) {claim$(t)$} (n2);
+
+  % Bitcoin
+  \node[box, anchor=west] (out) at (2.45,-2.7) {output keyed to $P_{\mathrm{claimer}} + T$};
+  \node[box] (mv) at (14.2,-2.7) {coins move};
+  \node[act] (sign) at (claim |- out) {sign with $d_{\mathrm{claimer}} + t$};
+  \draw[link] (out.east) -- (sign.west);
+  \draw[flow] (sign.east) -- (mv.west);
+
+  % the secret crosses
+  \draw[xing] (claim.south) -- (sign.north);
+  \node[lab, anchor=west] at ($(claim.south)!0.5!(sign.north)+(0.12,0)$) {$t$ is now public};
+\end{tikzpicture}

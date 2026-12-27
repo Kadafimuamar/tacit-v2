@@ -1,0 +1,19 @@
+[package]
+name = "taxis-filecheck-host"
+version = "0.1.0"
+edition = "2021"
+description = "Runs the Taxis file-check program without proving it: makes a job at a lock's real sizes and counts the program's steps"
+publish = false
+
+[workspace]
+
+[dependencies]
+taxis-filecheck-core = { path = "../filecheck-core", features = ["bls"] }
+ark-bls12-381 = "0.5"
+ark-ff = "0.5"
+rand = "0.8"
+# the executor of the prover stack the gate pins (SP1 6.2.4), and nothing else of it: this crate proves nothing
+sp1-core-executor = "=6.2.4"
+
+[profile.release]
+debug = false

@@ -1,0 +1,30 @@
+[package]
+name = "fri72-guest"
+version = "0.1.0"
+edition = "2021"
+
+# Guest runtime: z0r0z/Ziren e4e7f03c011e212d96bebd223108c6f61536949c (tree 11eff2702df48833478a95344699159452c13bc2),
+# which is public 9dad0989 (the runtime the bridge guests and the Starfish block guest use) plus
+# repro/patches/ziren-9dad0989-production-e4e7f03c.patch (three commits: upstream #633's stack guard, a pcs fix and a notes file).
+# That commit is not on GitHub, so it is a path dependency on a checkout at a fixed path: the reproducible build
+# (repro/fri72-guest.sh) makes it from public 9dad0989 plus the patch, checks its tree hash, and stages it at
+# /root/w3/ziren-e4e7f03c with this guest at /root/w3/fri72 (cargo hashes path packages' absolute paths into the ELF).
+# zkm-lib and zkm-primitives come by path from the same tree. Lock: repro/fri72/Cargo.lock. Toolchain zkmup 20260917.
+[dependencies]
+zkm-zkvm = { path = "/root/w3/ziren-e4e7f03c/crates/zkvm/entrypoint" }
+fri72-core = { path = "../core" }
+
+# Patched crates (Ziren precompiles), the two hash patches the bridge guests use (contracts/ziren/pool-s/{relay,mint}/Cargo.toml):
+#   * sha2: Ziren's own (ziren-patches/RustCrypto-hashes), pinned to a commit: inside the zkVM SHA-256's message schedule and
+#     compression go to the SHA_EXTEND and SHA_COMPRESS precompiles;
+#   * tiny-keccak 2.0.2 plus repro/patches/tiny-keccak-2.0.2-ziren-keccak.patch, at a FIXED path (repro/fri72-guest.sh makes it
+#     from the crates.io crate and checks its tree hash): inside the zkVM `Keccak::v256` with a 32-byte output goes to the
+#     keccak sponge precompile; everything else is the published code.
+# Off the zkVM both crates run the published code, and `cargo test` in ../core does not read this section.
+[patch.crates-io]
+sha2 = { git = "https://github.com/ziren-patches/RustCrypto-hashes", package = "sha2", rev = "62d9223ba171ef6d5b637b275c4b982f56d0a949" }
+tiny-keccak = { path = "/root/w3/tiny-keccak" }
+
+# The tiny-keccak patch names zkm-lib at upstream d991994c; this sends it to the runtime tree, so the guest has exactly one zkm-lib.
+[patch."https://github.com/ProjectZKM/Ziren"]
+zkm-lib = { path = "/root/w3/ziren-e4e7f03c/crates/zkvm/lib" }

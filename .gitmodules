@@ -1,0 +1,6 @@
+[submodule "contracts/poolv2/lib/forge-std"]
+	path = contracts/poolv2/lib/forge-std
+	url = https://github.com/foundry-rs/forge-std
+[submodule "contracts/poolv2/lib/solady"]
+	path = contracts/poolv2/lib/solady
+	url = https://github.com/Vectorized/solady

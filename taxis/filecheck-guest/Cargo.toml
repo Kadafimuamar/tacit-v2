@@ -1,0 +1,21 @@
+[package]
+name = "taxis-filecheck"
+version = "0.1.0"
+edition = "2021"
+# the succinct toolchain is rustc 1.93: the resolver picks dependency versions that build with it
+rust-version = "1.93"
+description = "The Taxis file-check program: a maker's statement about its share's file"
+publish = false
+
+[workspace]
+
+[dependencies]
+# the guest side of the prover stack the gate pins (SP1 6.2.4): exactly that version
+sp1-zkvm = "=6.2.4"
+taxis-filecheck-core = { path = "../filecheck-core", features = ["bls"] }
+ark-bls12-381 = { version = "0.5", default-features = false, features = ["curve"] }
+
+# SP1's SHA-256, as the gate's program uses it, for the statement's commitments, weights and public values; the stream
+# of r calls the precompiles itself (`taxis_filecheck_core::fast`)
+[patch.crates-io]
+sha2-v0-10-9 = { git = "https://github.com/sp1-patches/RustCrypto-hashes", package = "sha2", tag = "patch-sha2-0.10.9-sp1-6.0.0" }

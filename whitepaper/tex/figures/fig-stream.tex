@@ -1,0 +1,22 @@
+% Figure 4: a hash-based proof verified as a stream of transactions.
+\begin{tikzpicture}
+  \node[box] (p) at (0,0) {hash-based proof};
+  \node[box, minimum width=1.1cm] (t1) at (2.9,0) {tx 1};
+  \node[box, minimum width=1.1cm] (t2) at (4.8,0) {tx 2};
+  \node[inner sep=3pt] (dots) at (6.45,0) {$\cdots$};
+  \node[box, minimum width=1.1cm] (tn) at (8.1,0) {tx $n$};
+  \node[soft] (v) at (11.6,0) {``verified'', recorded on chain};
+
+  \draw[flow] (p) -- (t1);
+  \draw[flow] (t1) -- (t2);
+  \draw[flow] (t2) -- (dots);
+  \draw[flow] (dots) -- (tn);
+  \draw[flow] (tn) -- (v);
+
+  \draw[decorate, decoration={brace, mirror, amplitude=4pt}, line width=0.4pt]
+    ([yshift=-4pt]t1.south west) -- ([yshift=-4pt]tn.south east);
+  \node[lab, anchor=north] at ($(t1.south)!0.5!(tn.south)+(0,-0.38)$)
+    {each step checks its part and\\commits the state it hands on};
+  \node[lab, anchor=north] at ($(v.south)+(0,-0.38)$)
+    {any contract reads it\\with a view call};
+\end{tikzpicture}

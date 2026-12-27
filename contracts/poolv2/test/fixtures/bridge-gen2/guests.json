@@ -1,0 +1,51 @@
+{
+ "batch": {
+  "program_key": "0x00e24a4fb4fd5b349470366e1033a7d1d7027ca483010b454aab8b45c263672a",
+  "zkm_vk_digest": [
+   1898260442,
+   1062653221,
+   235326914,
+   54164765,
+   940827940,
+   201600277,
+   358028939,
+   1113810730
+  ],
+  "elf_sha256": "9b3365b166037cd61c30f00ac4c63a5615d1b0e76628aaa3d4fad9fdce60263c",
+  "public_values_sha256": "1fcd22585eb163cc9542aca97c3d0aabb6eece12ab810f74e058e69896e41036",
+  "statements": [
+   "relay",
+   "mint"
+  ]
+ },
+ "relay": {
+  "program_key": "0x00866240ea547b12c725ae57bc8e7d4714fb2e87a570ddc9318059c460524c76",
+  "zkm_vk_digest": [
+   1127293045,
+   354337969,
+   1689635575,
+   1223152753,
+   668562493,
+   365131556,
+   1660990344,
+   1616006262
+  ],
+  "elf_sha256": "e4235b62997b69f48b90edded72946c9ce8902918bf9d97eeb4f2caa3a506771",
+  "public_values_sha256": "ed783fc5126c6bcd5bd3c60fe30cb01358ac02d06f35ec06b87343d5f47a59af"
+ },
+ "mint": {
+  "program_key": "0x00645cac7a32fe4b7f3c8169757a69b625f0f8e8767f29bb56743e8e5ebe6e75",
+  "zkm_vk_digest": [
+   841897533,
+   213881567,
+   1737501998,
+   1470536546,
+   797427523,
+   1509730029,
+   753433884,
+   1589538421
+  ],
+  "elf_sha256": "e7c65405ca9f265a36b6544f1bb65730aacd4768a7f09a33c566b30aa5fc0a26",
+  "public_values_sha256": "e211db4001641621b8a82a5179ba65512ba5c6738fb71139bfedf77d3bf0cd1f"
+ }
+}

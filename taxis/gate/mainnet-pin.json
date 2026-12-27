@@ -1,0 +1,13 @@
+{
+  "what": "the mainnet gate program (kinds 1 and 2) and its SP1 program key, GATE_VKEY_PIN in taxis/sol/script/DeployTaxisWeGate.s.sol and DeployTaxisPool.s.sol and GATE_VKEY in contracts/poolv2/script/DeployPoolV2.s.sol; ./build-mainnet.sh rebuilds both and compares them with this file",
+  "state": "set: program_tree and core_tree are the git trees of taxis/gate/program and taxis/gate/core, elf_sha256 is the ELF repro/taxis-guests.sh builds from them (2,038,104 bytes), vkey is that ELF's SP1 program key under the port at bls_port_commit, and the three scripts hold the vkey. After a change to either tree the four are set to null and the scripts' pins to zero (the scripts then refuse a real chain), ./build-mainnet.sh --write fills the four here, and the scripts' pins are set to the vkey",
+  "features": "--no-default-features --features mainnet",
+  "sp1_zkvm": "6.2.4",
+  "bls_port": "https://github.com/z0r0z/sp1 branch bls12-port",
+  "bls_port_commit": "b3baaf102f3b174283bac212f17bdfcae5251090",
+  "elf_name": "taxis-gate-mainnet",
+  "program_tree": "73b2c92f70bcb6fda1b0dc7d8b8f097aae9763dc",
+  "core_tree": "20a72bfbb6ffd107a499bdbbdcf48b576d457286",
+  "elf_sha256": "2e3489142087a284c0782b920972fcb2302dfb4f66c851255acfa1a5128037c3",
+  "vkey": "0x00b782348811d0797c1983e3496c2a6d72f8e525390afda3aebcc6fa072d578e"
+}

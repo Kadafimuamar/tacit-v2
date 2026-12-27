@@ -1,0 +1,97 @@
+--- a/contracts/ziren-shrink-verifier/native/compile.py
++++ b/contracts/ziren-shrink-verifier/native/compile.py
+@@ -94,11 +94,30 @@
+     return '\n'.join(code)
+ 
+ 
+-def specialized_poseidon(data,loop_partial_rounds=False,tracked_partial_sum=False):
+-    """Unroll the exact authenticated permutation; preserve sponge semantics."""
++def specialized_poseidon(data,rounds_f,rounds_p,loop_partial_rounds=False,tracked_partial_sum=False):
++    """Unroll the exact authenticated permutation; preserve sponge semantics.
++
++    rounds_f/rounds_p come from the exported fixture's poseidon2_rounds_f/_p
++    (zkm_primitives::POSEIDON2_ROUNDS_F/_P in the pinned Ziren commit, or the
++    8/20 fallback compile-machine.py uses for an older fixture that lacks
++    those fields), not a hand-edited constant here. crates/core/machine/src/
++    operations/poseidon2/mod.rs:15,23 is where the pinned commit declares the
++    external/internal split this generator assumes (half the external rounds
++    before the internal rounds, half after); the assert below checks the
++    fixture's row count against that split instead of trusting it blindly.
++    """
+     encoded=bytes.fromhex(data)
+-    assert len(encoded)==28*16*4
+-    constants=[[int.from_bytes(encoded[64*r+4*i:64*r+4*i+4],'big') for i in range(16)] for r in range(28)]
++    assert rounds_f%2==0,f"rounds_f={rounds_f} must split evenly before/after the internal rounds"
++    half_f=rounds_f//2
++    total_rounds=rounds_f+rounds_p
++    assert len(encoded)==total_rounds*16*4,(
++        f"poseidon constants data is {len(encoded)} bytes, expected "
++        f"(rounds_f+rounds_p)*16*4={total_rounds*16*4} for rounds_f={rounds_f}, rounds_p={rounds_p}")
++    assert not loop_partial_rounds or rounds_p==20,(
++        f"--loop-partial-rounds/--tracked-partial-sum still hardcode the old 20-partial-round "
++        f"scratch layout (96 reserved bytes, a fixed 'lt(step,20)' Yul bound); rounds_p={rounds_p} "
++        f"needs that path generalized before those flags can be used here")
++    constants=[[int.from_bytes(encoded[64*r+4*i:64*r+4*i+4],'big') for i in range(16)] for r in range(total_rounds)]
+     assert all(0<=x<P for row in constants for x in row)
+     assert not tracked_partial_sum or loop_partial_rounds
+     source=(ROOT/'src/KoalaBearPoseidon2.sol').read_text()
+@@ -110,21 +129,22 @@
+     groups=['add(add(mload(add(state,'+str(at)+')),mload(add(state,'+str(at+32)+'))),add(mload(add(state,'+str(at+64)+')),mload(add(state,'+str(at+96)+'))))' for at in range(0,512,128)]
+     state_sum='add(add('+groups[0]+','+groups[1]+'),add('+groups[2]+','+groups[3]+'))'
+     for r,row in enumerate(constants):
+-        if r<4 or r>=24:
++        if r<half_f or r>=half_f+rounds_p:
+             for i,value in enumerate(row):
+                 rounds.append(f'{{let x:=add(mload(add(state,{32*i})),{value}) mstore(add(state,{32*i}),mod(mul(mul(x,x),x),{P}))}}')
+             rounds.append('linear(state,tmp)')
+         else:
+             if loop_partial_rounds:
+-                if r!=4:continue
+-                # The original caller reserves the complete constants region.
+-                # Reuse 96 owned bytes for the same 20 partial-round keys.
+-                keys=b''.join(c[0].to_bytes(4,'big') for c in constants[4:24])
++                # Guarded above to rounds_p==20: the original caller reserves
++                # the complete constants region. Reuse 96 owned bytes for the
++                # same 20 partial-round keys.
++                if r!=half_f:continue
++                keys=b''.join(c[0].to_bytes(4,'big') for c in constants[half_f:half_f+rounds_p])
+                 for at in range(0,96,32):
+                     chunk=keys[at:at+32].ljust(32,b'\0')
+                     rounds.append(f'mstore(add(constants,{at}),0x{chunk.hex()})')
+                 if tracked_partial_sum:rounds.append('let partialSum:='+state_sum)
+-                rounds.append('for{let step:=0}lt(step,20){step:=add(step,1)}{')
++                rounds.append(f'for{{let step:=0}}lt(step,{rounds_p}){{step:=add(step,1)}}{{')
+                 key='shr(224,mload(add(constants,mul(step,4))))'
+             else:key=str(row[0])
+             if tracked_partial_sum:
+@@ -271,7 +291,9 @@
+         }}
+         '''
+     if poseidon:
+-        if poseidon_data is not None:functions+='\n'+specialized_poseidon(poseidon_data,loop_partial_rounds,tracked_partial_sum)
++        if poseidon_data is not None:
++            rounds_f,rounds_p,data=poseidon_data
++            functions+='\n'+specialized_poseidon(data,rounds_f,rounds_p,loop_partial_rounds,tracked_partial_sum)
+         else:
+             source = (ROOT/'src/KoalaBearPoseidon2.sol').read_text()
+             functions += '\n'+block(source, 'function linear(')+'\n'+block(source, 'function permute(')
+@@ -2146,7 +2168,7 @@
+         matrix_plan,matrix_factors=self.matrix_plan(start,end,slots)
+         matrix_start=guard;guard+=224*len(matrix_factors)
+         fast_poseidon=getattr(self,'fast_poseidon',False)
+-        functions = helpers(len(used), bool(poseidons),poseidons[0][-1] if poseidons and fast_poseidon else None,getattr(self,'tower_mulmod',False),getattr(self,'bulk_observe',False),getattr(self,'fast_sample',False),getattr(self,'loop_partial_rounds',False),getattr(self,'tracked_partial_sum',False))
++        functions = helpers(len(used), bool(poseidons),poseidons[0][-3:] if poseidons and fast_poseidon else None,getattr(self,'tower_mulmod',False),getattr(self,'bulk_observe',False),getattr(self,'fast_sample',False),getattr(self,'loop_partial_rounds',False),getattr(self,'tracked_partial_sum',False))
+         context_bytes=getattr(self,'context_bytes',self.packet+self.wire_bytes)
+         code = [f'mstore(0x40,memoryguard({guard}))\nif iszero(eq(calldatasize(),{context_bytes})) {{ revert(0,0) }}\ncalldatacopy({t},{32*self.registers},288)']
+         code += [f'mstore({256+32*slots[value]},calldataload({32*value}))' for value in inputs]
+@@ -2363,8 +2385,8 @@
+                     help='use bounded full-hash path views; default on for new builds, inherited for saved plans')
+     ap.add_argument('--fused-base',action='store_true',help='packed-only first-fold fusion and base-point specialization')
+     ap.add_argument('--fast-poseidon',action='store_true',help='unroll the exact authenticated Poseidon permutation')
+-    ap.add_argument('--loop-partial-rounds',action='store_true',help='retain unrolled external rounds but loop the same 20 scalar partial rounds')
+-    ap.add_argument('--tracked-partial-sum',action='store_true',help='maintain the exact integer state sum across the original 20 partial rounds')
++    ap.add_argument('--loop-partial-rounds',action='store_true',help='retain unrolled external rounds but loop the scalar partial rounds (only implemented for the original 20-partial-round scheme; fails loudly otherwise)')
++    ap.add_argument('--tracked-partial-sum',action='store_true',help='maintain the exact integer state sum across the partial rounds (same 20-partial-round restriction as --loop-partial-rounds)')
+     ap.add_argument('--stack-registers',action='store_true',help='promote scalar-only local register slots to Yul variables; retain dynamically addressed loop operands')
+     ap.add_argument('--stack-register-spans',type=Path,help='trusted JSON instruction intervals selecting register promotion; inherited from a frozen/reused plan when omitted')
+     ap.add_argument('--isolate-public-hash',action='store_true',help='put the original public-value hash instruction in its own code-pinned kernel')

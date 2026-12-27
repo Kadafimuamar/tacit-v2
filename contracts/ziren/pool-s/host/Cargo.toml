@@ -1,0 +1,15 @@
+[package]
+name = "pool-s-ziren-host"
+version = "0.1.0"
+edition = "2021"
+description = "Runs the pool S relay and mint Ziren guests on a witness stream (execute: cycles + public values) and proves one (compressed)"
+publish = false
+
+[dependencies]
+# The hardened Ziren fork, the same rev the pool's slow-mode host (contracts/poolv2/ziren-fri72/host) uses.
+zkm-sdk = { git = "https://github.com/z0r0z/Ziren.git", rev = "c7e7058a9eb9c2dafcb6025eabe46275bc021d77" }
+
+[build-dependencies]
+zkm-build = { git = "https://github.com/z0r0z/Ziren.git", rev = "c7e7058a9eb9c2dafcb6025eabe46275bc021d77" }
+
+[workspace]

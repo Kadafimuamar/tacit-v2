@@ -1,0 +1,31 @@
+% Figure 5: a crossing out to Bitcoin and back.
+\begin{tikzpicture}
+  % lanes
+  \fill[lane] (0,-0.62) rectangle (15.9,0.62);
+  \fill[lane] (0,-3.42) rectangle (15.9,-2.18);
+  \node[lanename] at (0.22,0) {Ethereum};
+  \node[lanename] at (0.22,-2.8) {Bitcoin};
+
+  % Ethereum
+  \node[box] (n1) at (3.3,0) {pool note};
+  \node[box] (br) at (6.5,0) {bridge: escrow\\+ log entry};
+  \node[box] (rel) at (12.1,0) {escrow released};
+  \node[box] (n2) at (15.0,0) {pool note};
+  \draw[flow] (n1) -- node[above=0.5pt, lab] {spend} (br);
+  \draw[flow] (rel) -- (n2);
+
+  % Bitcoin
+  \node[box] (mint) at (6.5,-2.8) {mint a Tacit note};
+  \node[box] (hold) at (9.4,-2.8) {hold, send};
+  \node[box] (burn) at (12.1,-2.8) {burn the note};
+  \draw[flow] (mint) -- (hold);
+  \draw[flow] (hold) -- (burn);
+
+  % crossings
+  \draw[xing] (br.south) -- (mint.north);
+  \node[lab, anchor=west, align=left] at (6.65,-1.4)
+    {the entry, read under\\Bitcoin's block times};
+  \draw[xing] (burn.north) -- (rel.south);
+  \node[lab, anchor=west, align=left] at (12.25,-1.4)
+    {proof that the burn\\is in Bitcoin's chain};
+\end{tikzpicture}

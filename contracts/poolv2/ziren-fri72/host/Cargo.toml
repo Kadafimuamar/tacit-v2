@@ -1,0 +1,15 @@
+[package]
+name = "fri72-host"
+version = "0.1.0"
+edition = "2021"
+description = "Runs the slow-mode pool guest natively and in Ziren's executor on a batch of real garnish packets, and proves one (compressed) for the compact-shrink step"
+publish = false
+
+[dependencies]
+# Host SDK: the project's own fork at c7e7058 (not the e4e7f03c runtime the guest and the pinned proof are built
+# on: see repro/REPRODUCE.md section 5 for how the pinned batch is proved).
+zkm-sdk = { git = "https://github.com/z0r0z/Ziren.git", rev = "c7e7058a9eb9c2dafcb6025eabe46275bc021d77" }
+fri72-core = { path = "../core" }
+
+[build-dependencies]
+zkm-build = { git = "https://github.com/z0r0z/Ziren.git", rev = "c7e7058a9eb9c2dafcb6025eabe46275bc021d77" }

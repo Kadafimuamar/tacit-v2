@@ -1,0 +1,48 @@
+--- a/contracts/ziren-shrink-verifier/native/compile.py
++++ b/contracts/ziren-shrink-verifier/native/compile.py
+@@ -113,10 +113,13 @@
+     assert len(encoded)==total_rounds*16*4,(
+         f"poseidon constants data is {len(encoded)} bytes, expected "
+         f"(rounds_f+rounds_p)*16*4={total_rounds*16*4} for rounds_f={rounds_f}, rounds_p={rounds_p}")
+-    assert not loop_partial_rounds or rounds_p==20,(
+-        f"--loop-partial-rounds/--tracked-partial-sum still hardcode the old 20-partial-round "
+-        f"scratch layout (96 reserved bytes, a fixed 'lt(step,20)' Yul bound); rounds_p={rounds_p} "
+-        f"needs that path generalized before those flags can be used here")
++    # The loop path reuses 0xa400..0xab00 (1792 bytes, the old fixed 28-row constants table's
++    # span) as scratch for the packed round-key table; it only ever needs ceil(rounds_p*4/32)*32
++    # bytes of that, so any rounds_p that fits is fine, not just the original 20.
++    assert not loop_partial_rounds or ((rounds_p*4+31)//32)*32<=1792,(
++        f"--loop-partial-rounds/--tracked-partial-sum pack rounds_p round keys into the 1792-byte "
++        f"scratch span before the Poseidon diagonal; rounds_p={rounds_p} needs "
++        f"{((rounds_p*4+31)//32)*32} bytes of it, more than fits")
+     constants=[[int.from_bytes(encoded[64*r+4*i:64*r+4*i+4],'big') for i in range(16)] for r in range(total_rounds)]
+     assert all(0<=x<P for row in constants for x in row)
+     assert not tracked_partial_sum or loop_partial_rounds
+@@ -135,12 +138,12 @@
+             rounds.append('linear(state,tmp)')
+         else:
+             if loop_partial_rounds:
+-                # Guarded above to rounds_p==20: the original caller reserves
+-                # the complete constants region. Reuse 96 owned bytes for the
+-                # same 20 partial-round keys.
++                # Reuse the first ceil(rounds_p*4/32)*32 bytes of the constants
++                # scratch region for the packed partial-round keys.
+                 if r!=half_f:continue
+                 keys=b''.join(c[0].to_bytes(4,'big') for c in constants[half_f:half_f+rounds_p])
+-                for at in range(0,96,32):
++                table_bytes=((rounds_p*4+31)//32)*32
++                for at in range(0,table_bytes,32):
+                     chunk=keys[at:at+32].ljust(32,b'\0')
+                     rounds.append(f'mstore(add(constants,{at}),0x{chunk.hex()})')
+                 if tracked_partial_sum:rounds.append('let partialSum:='+state_sum)
+@@ -2385,8 +2388,8 @@
+                     help='use bounded full-hash path views; default on for new builds, inherited for saved plans')
+     ap.add_argument('--fused-base',action='store_true',help='packed-only first-fold fusion and base-point specialization')
+     ap.add_argument('--fast-poseidon',action='store_true',help='unroll the exact authenticated Poseidon permutation')
+-    ap.add_argument('--loop-partial-rounds',action='store_true',help='retain unrolled external rounds but loop the scalar partial rounds (only implemented for the original 20-partial-round scheme; fails loudly otherwise)')
+-    ap.add_argument('--tracked-partial-sum',action='store_true',help='maintain the exact integer state sum across the partial rounds (same 20-partial-round restriction as --loop-partial-rounds)')
++    ap.add_argument('--loop-partial-rounds',action='store_true',help='retain unrolled external rounds but loop the scalar partial rounds (fails loudly if rounds_p does not fit the scratch span)')
++    ap.add_argument('--tracked-partial-sum',action='store_true',help='maintain the exact integer state sum across the partial rounds (same scratch-span restriction as --loop-partial-rounds)')
+     ap.add_argument('--stack-registers',action='store_true',help='promote scalar-only local register slots to Yul variables; retain dynamically addressed loop operands')
+     ap.add_argument('--stack-register-spans',type=Path,help='trusted JSON instruction intervals selecting register promotion; inherited from a frozen/reused plan when omitted')
+     ap.add_argument('--isolate-public-hash',action='store_true',help='put the original public-value hash instruction in its own code-pinned kernel')

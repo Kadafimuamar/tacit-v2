@@ -1,0 +1,26 @@
+--- a/contracts/ziren-shrink-verifier/compile-machine.py
++++ b/contracts/ziren-shrink-verifier/compile-machine.py
+@@ -457,8 +457,21 @@
+     # code and recursion root, in the exporter's order.
+     inputs=[pv[i] for i in b['digest_inputs']]
+     assert inputs and all(x.i&0x40000000 for x in inputs)
+-    constants=''.join(int(x).to_bytes(4,'big').hex() for row in meta['poseidon_constants'][:28] for x in row)
+-    digest=c.emit(18,[x.i&0x0fffffff for x in inputs],constants,count=8)
++    # NUM_EXTERNAL_ROUNDS=8 is unchanged between the old 28-round scheme and a
++    # newer recursion's 38-round one (crates/core/machine/src/operations/
++    # poseidon2/mod.rs:15 in both z0r0z/Ziren e8f7f173 and c7e7058; only
++    # NUM_INTERNAL_ROUNDS at :23 moved 20->30). Read the real split from the
++    # fixture; fall back to the old 8/20 split for a fixture exported before
++    # these fields existed (poseidon_constants itself still carries the true
++    # row count either way).
++    rounds_f=meta.get('poseidon2_rounds_f',8)
++    rounds_p=meta.get('poseidon2_rounds_p',len(meta['poseidon_constants'])-rounds_f)
++    total_rounds=rounds_f+rounds_p
++    assert len(meta['poseidon_constants'])==total_rounds,(
++        f"poseidon_constants has {len(meta['poseidon_constants'])} rows but "
++        f"poseidon2_rounds_f+poseidon2_rounds_p={total_rounds}")
++    constants=''.join(int(x).to_bytes(4,'big').hex() for row in meta['poseidon_constants'][:total_rounds] for x in row)
++    digest=c.emit(18,[x.i&0x0fffffff for x in inputs],rounds_f,rounds_p,constants,count=8)
+     for i in range(8):c.equal(Ref(c,digest.i+i),pv[b['digest_offset']+i])
+ 
+ def single_shard_path(meta,proof,s,pv):

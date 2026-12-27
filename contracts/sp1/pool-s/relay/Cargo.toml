@@ -1,0 +1,29 @@
+# Pool S relay guest: proves the Bitcoin-side reflection BridgeGate.attestReflection consumes.
+# The vin scan and spent set, the reflected burn 0x2B, the bound transfer 0x39 and the cross-out mint 0x6F, over the
+# state `cxfer_core::gate_scan::GateScan`.
+# The logic is cxfer_core::gate_relay::run_relay (natively tested); this crate is the SP1 adapter only.
+[package]
+name = "pool-s-relay-program"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pool_s_relay"
+path = "src/main.rs"
+
+[dependencies]
+sp1-zkvm = "=6.2.3"
+cxfer-core = { path = "../cxfer-core" }
+
+[workspace]
+
+[profile.release]
+overflow-checks = true
+
+# The pinned ELF is built by repro/sp1-guests.sh: Succinct rustc 1.93.0-dev, every dependency by Cargo.lock, in a chroot
+# with the checkout at /build/tacit and CARGO_HOME at /build/cargo, remapped to /tacit and /cargo. The path of cxfer-core
+# enters the ELF through the path dependency, so a build anywhere else gives other bytes and another key.
+[patch.crates-io]
+tiny-keccak = { git = "https://github.com/sp1-patches/tiny-keccak", tag = "patch-2.0.2-sp1-6.2.0" }
+sha2 = { git = "https://github.com/sp1-patches/RustCrypto-hashes", package = "sha2", tag = "patch-sha2-0.10.8-sp1-6.2.0" }
+k256 = { git = "https://github.com/sp1-patches/elliptic-curves", package = "k256", tag = "patch-k256-13.4-sp1-6.2.0" }

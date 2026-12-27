@@ -1,0 +1,18 @@
+{
+  "profile": "Tacit/PoolV2/FRI32G23/v1",
+  "queries": 32,
+  "digest_bytes": 28,
+  "grind_bits": 23,
+  "max_packet_bytes": 123964,
+  "fast_max_proof_bytes": 124476,
+  "runtime_keccak": "0xa51445daf63ded3eb032e45644c0256e875f32b0816fa19e9eadf5696677e685",
+  "runtime_file": "../smoke/garnish.bin",
+  "fixed_root": "0x4f733bf9f23d716571f939ed1434bd930ad66b3a0eaf7466515250cc00000000",
+  "sha256": {
+    "kernel_mobile": "172e354d524f4e0d433d070ab032f8bde303abc4a8df7e25eaf463667492b14f",
+    "kernel_serial": "a84e851008765856edd7f3eb11b4909d3ab979cbeb15837242d285ef7d5aa5c1",
+    "pow": "5e5aa65c2d96298cf580f51bebac8705c60e5ca10cd08337b3a2b835c2bf88ef",
+    "tree": "e659bdb2801ae33ba7d9ed0ca9d836ed21eb47eb53c4e2d59083d56336701f44"
+  },
+  "notes": "tree.bin (14,680,064 bytes) is not committed: `node tools/table.mjs jobs.json tree.bin` rebuilds it and must match sha256.tree. The kernels were built with Zig 0.14.1 at fixed paths (Zig records the build, lib and cache paths, so build.sh elsewhere gives other bytes); `repro/garnish-kernels.sh` rebuilds all three byte for byte in a chroot at those paths, and `repro/garnish-prove-check.sh` proves real packets with the rebuilt kernels that test/FastGarnish.t.sol accepts (see REPRODUCE.md). The BLS key and witness pins stay those of the ceremony release (the handoff's bench key is a benchmark only)."
+}

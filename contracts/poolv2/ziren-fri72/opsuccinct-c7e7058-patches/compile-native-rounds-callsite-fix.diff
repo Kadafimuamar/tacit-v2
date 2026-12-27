@@ -1,0 +1,24 @@
+--- a/contracts/ziren-shrink-verifier/native/compile.py
++++ b/contracts/ziren-shrink-verifier/native/compile.py
+@@ -1716,7 +1716,11 @@
+             assert source_program[pc] == op[0], ('opcode mismatch',pc,op[0])
+             self.pcs.append(pc)
+             # Poseidon2 lists its field inputs: opcode, dst, BE16 count, 4 bytes per input, constants.
+-            pc += 1+4+2+4*len(op[2])+1792 if op[0] == 18 else sizes[op[0]]
++            # op[3]/op[4] are rounds_f/rounds_p (public_bindings() in compile-machine.py);
++            # 1792 = 28*64 assumed a fixed 28-row table. Each row is 64 bytes (16 BE32
++            # words), and binary_program() now also writes rounds_f/rounds_p as two
++            # BE32 ints (8 bytes) before the constants.
++            pc += 1+4+2+4*len(op[2])+8+64*(op[3]+op[4]) if op[0] == 18 else sizes[op[0]]
+         assert source_program[pc] == 255
+         size=int.from_bytes(source_program[pc+1:pc+5],'big')
+         self.tail=source_program[pc+5:]
+@@ -2268,7 +2272,7 @@
+                 output_at = self.registers*32+288
+                 code.append(f'eqCheck({self.pcs[i]},{ref(args[0])},byte({args[1]},calldataload({output_at})))')
+             elif op == 18:
+-                indices,_ = args
++                indices,_,_,_ = args
+                 assert indices and all(0 <= x < self.meta['field_count'] for x in indices) and dst+7 < self.registers
+                 diag = re.search(r'hex"([0-9a-f]+)"', (ROOT/'src/KoalaBearPoseidon2.sol').read_text())[1]
+                 if not fast_poseidon:

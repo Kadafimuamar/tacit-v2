@@ -1,0 +1,145 @@
+From 7c256725923725acdeadbc7d4153cd01c5fdb4b2 Mon Sep 17 00:00:00 2001
+From: z0r0z <repro@localhost>
+Date: Sun, 20 Dec 2026 21:14:48 +0000
+Subject: [PATCH 1/2] k256: mira `sqrt` & daoshu pista (longitud, biaozhun,
+ estado 0 o 1) & clava `zkm-lib` a `d991994c`
+
+---
+ k256/Cargo.toml               |  4 +++-
+ k256/src/arithmetic/field.rs  | 17 ++++++++++++-----
+ k256/src/arithmetic/scalar.rs | 14 +++++++++-----
+ 3 files changed, 24 insertions(+), 11 deletions(-)
+
+diff --git a/k256/Cargo.toml b/k256/Cargo.toml
+index d2dfac1..e711a93 100644
+--- a/k256/Cargo.toml
++++ b/k256/Cargo.toml
+@@ -35,7 +35,9 @@ sha2 = { version = "0.10", optional = true, default-features = false }
+ signature = { version = "2", optional = true }
+ 
+ [target.'cfg(all(target_os = "zkvm"))'.dependencies]
+-zkm-lib = { git = "https://github.com/ProjectZKM/Ziren", features = ["ecdsa"] }
++# Pinned to the zkm-zkvm runtime rev the guests use (d991994c), so the guest has ONE zkm-lib: an unpinned git dep resolved
++# to Ziren's default branch and put a second, newer zkm-lib beside the runtime's.
++zkm-lib = { git = "https://github.com/ProjectZKM/Ziren", rev = "d991994cb289fa335270f2b8f214132ddc1bc5f8", features = ["ecdsa"] }
+ hex = "=0.4"
+ 
+ [dev-dependencies]
+diff --git a/k256/src/arithmetic/field.rs b/k256/src/arithmetic/field.rs
+index a2db132..87eb958 100644
+--- a/k256/src/arithmetic/field.rs
++++ b/k256/src/arithmetic/field.rs
+@@ -253,13 +253,19 @@ impl FieldElement {
+         const NQR: FieldElement = FieldElement::from_u64(3);
+ 
+         let (status, result) = crate::call_sqrt_hook(value.to_bytes().as_slice(), Self::MODULUS, NQR.to_bytes().as_slice());
++        // The hint is unconstrained: check its length, that the root is canonical, and that the status is exactly 0 or 1
++        // (`Choice::from` only debug-asserts that, so a status of 2 would otherwise pass the check below and turn a valid
++        // square root into a "no root", e.g. make a valid compressed point fail to decode).
++        assert!(result.len() == 32, "k256 field sqrt: hint length is {}, expected 32", result.len());
+         let result = FieldBytes::from_slice(result.as_slice());
+-        let result = Self::from_repr(*result).unwrap();
++        let result = Option::<Self>::from(Self::from_repr(*result)).expect("k256 field sqrt: root hint is not canonical");
++        assert!(status == 0 || status == 1, "k256 field sqrt: status hint must be 0 or 1, got {}", status);
+ 
+         if status == 0 {
+-            assert!(((result * result).negate(1) + value * &NQR).normalizes_to_zero().unwrap_u8() == 1, "Sqrt hook returned invalid hint, NQR root didnt match.");
++            // value * NQR is a square, so value (nonzero, checked above) is not
++            assert!(((result * result).negate(1) + value * &NQR).normalizes_to_zero().unwrap_u8() == 1, "k256 field sqrt: NQR-root hint failed root^2 = self*nqr");
+         } else {
+-            assert!(((result * result).negate(1) + value).normalizes_to_zero().unwrap_u8() == 1, "Sqrt hook returned invalid hint, sqrt is invalid.");
++            assert!(((result * result).negate(1) + value).normalizes_to_zero().unwrap_u8() == 1, "k256 field sqrt: root hint failed root^2 = self");
+         }
+ 
+         CtOption::new(result, Choice::from(status))
+@@ -273,10 +279,11 @@ impl FieldElement {
+         }
+ 
+         let result = crate::call_inv_hook(self.to_bytes().as_slice(), Self::MODULUS);
++        assert!(result.len() == 32, "k256 field inverse: hint length is {}, expected 32", result.len());
+         let result = FieldBytes::from_slice(result.as_slice());
+-        let result = Self::from_repr(*result).unwrap();
++        let result = Option::<Self>::from(Self::from_repr(*result)).expect("k256 field inverse: hint is not canonical");
+ 
+-        assert!(((result * value).negate(1) + Self::ONE).normalizes_to_zero().unwrap_u8() == 1, "Inv hook returned invalid hint, invert is invalid.");
++        assert!(((result * value).negate(1) + Self::ONE).normalizes_to_zero().unwrap_u8() == 1, "k256 field inverse: hint did not invert self");
+ 
+         CtOption::new(result, 1.into())
+     }
+diff --git a/k256/src/arithmetic/scalar.rs b/k256/src/arithmetic/scalar.rs
+index 6506e50..27f886e 100644
+--- a/k256/src/arithmetic/scalar.rs
++++ b/k256/src/arithmetic/scalar.rs
+@@ -184,10 +184,11 @@ impl Scalar {
+         }
+ 
+         let result = crate::call_inv_hook(self.to_bytes().as_slice(), Self::MODULUS);
++        assert!(result.len() == 32, "k256 scalar inverse: hint length is {}, expected 32", result.len());
+         let result = FieldBytes::from_slice(result.as_slice());
+-        let result = Self::from_repr(*result).unwrap();
++        let result = Option::<Self>::from(Self::from_repr(*result)).expect("k256 scalar inverse: hint is not canonical");
+ 
+-        assert!(result * *self == Self::ONE, "Inverse hook returned invalid hint, inverse is invalid.");
++        assert!(result * *self == Self::ONE, "k256 scalar inverse: hint did not invert self");
+ 
+         CtOption::new(
+             result, 
+@@ -324,13 +325,16 @@ impl Field for Scalar {
+         let NQR: Scalar = Scalar::from_u128(5);
+ 
+         let (status, result) = crate::call_sqrt_hook(self.to_bytes().as_slice(), Self::MODULUS, NQR.to_bytes().as_slice());
++        // Unconstrained hint: length, canonical root, and a status of exactly 0 or 1 (see FieldElement::sqrt).
++        assert!(result.len() == 32, "k256 scalar sqrt: hint length is {}, expected 32", result.len());
+         let result = FieldBytes::from_slice(result.as_slice());
+-        let result = Self::from_repr(*result).unwrap();
++        let result = Option::<Self>::from(Self::from_repr(*result)).expect("k256 scalar sqrt: root hint is not canonical");
++        assert!(status == 0 || status == 1, "k256 scalar sqrt: status hint must be 0 or 1, got {}", status);
+ 
+         if status == 0 {
+-            assert!(result * result == self * &NQR, "Sqrt hook returned invalid hint, NQR root didnt match.");
++            assert!(result * result == self * &NQR, "k256 scalar sqrt: NQR-root hint failed root^2 = self*nqr");
+         } else {
+-            assert!(result * result == *self, "Sqrt hook returned invalid hint, sqrt is invalid.");
++            assert!(result * result == *self, "k256 scalar sqrt: root hint failed root^2 = self");
+         }
+ 
+         CtOption::new(result, Choice::from(status))
+-- 
+2.34.1
+
+
+From dace92656b216d72dc3109a3a0324ceb78cab2d3 Mon Sep 17 00:00:00 2001
+From: z0r0z <repro@localhost>
+Date: Sun, 20 Dec 2026 21:22:24 +0000
+Subject: [PATCH 2/2] k256: clava `ecdsa-core` a `da0cd875` de
+ `patch-ecdsa-0.16.9` rama
+
+---
+ k256/Cargo.toml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/k256/Cargo.toml b/k256/Cargo.toml
+index e711a93..f13635a 100644
+--- a/k256/Cargo.toml
++++ b/k256/Cargo.toml
+@@ -26,7 +26,7 @@ elliptic-curve = { version = "0.13.8", default-features = false, features = [
+ 
+ # optional dependencies
+ once_cell = { version = "1.19", optional = true, default-features = false }
+-ecdsa-core = { git = "https://github.com/ziren-patches/signatures.git", branch = "patch-ecdsa-0.16.9", package = "ecdsa", optional = true, default-features = false, features = [
++ecdsa-core = { git = "https://github.com/ziren-patches/signatures.git", rev = "da0cd8753b243e09acf82f8e58f8da0e28e7287d", package = "ecdsa", optional = true, default-features = false, features = [
+     "der",
+ ] }
+ hex-literal = { version = "0.4", optional = true }
+@@ -43,7 +43,7 @@ hex = "=0.4"
+ [dev-dependencies]
+ blobby = "0.3"
+ criterion = "0.5"
+-ecdsa-core = { git = "https://github.com/ziren-patches/signatures.git", branch = "patch-ecdsa-0.16.9", package = "ecdsa", default-features = false, features = [
++ecdsa-core = { git = "https://github.com/ziren-patches/signatures.git", rev = "da0cd8753b243e09acf82f8e58f8da0e28e7287d", package = "ecdsa", default-features = false, features = [
+     "dev",
+ ] }
+ hex-literal = "0.4"
+-- 
+2.34.1
+

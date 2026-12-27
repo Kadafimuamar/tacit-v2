@@ -1,0 +1,18 @@
+% Figure 6: the four steps of a lock.
+\begin{tikzpicture}
+  \tikzset{stepbox/.style={box, anchor=north west, align=flush left, text width=3.05cm,
+                           text height=1.6ex, text depth=2.12cm, inner xsep=6pt, inner ysep=6pt}}
+  \node[stepbox] (s1) at (0,0)
+    {\textbf{1.\ lock}\\[2pt] coins are sent to a key that is encrypted to statement $S$};
+  \node[stepbox] (s2) at (4.1,0)
+    {\textbf{2.\ fact}\\[2pt] $S$ becomes true (a contract records an outcome, a payment
+     arrives, a coin is spent)};
+  \node[stepbox] (s3) at (8.2,0)
+    {\textbf{3.\ prove}\\[2pt] someone proves $S$ with the gate program};
+  \node[stepbox] (s4) at (12.3,0)
+    {\textbf{4.\ open}\\[2pt] the proof decrypts the key; the coins are spent like any other
+     output};
+  \draw[flow] (s1) -- (s2);
+  \draw[flow] (s2) -- (s3);
+  \draw[flow] (s3) -- (s4);
+\end{tikzpicture}

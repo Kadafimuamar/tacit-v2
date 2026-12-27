@@ -1,0 +1,42 @@
+% Figure 2: the parts of V2 on each chain.
+\begin{tikzpicture}
+  \tikzset{part/.style={box, anchor=north west, align=left, inner xsep=7pt, inner ysep=6pt}}
+
+  % column heads
+  \node[anchor=south west, inner sep=0pt] at (0,0.22)
+    {\textsc{Ethereum}: shared state, proofs checked on chain};
+  \node[anchor=south west, inner sep=0pt] at (10.7,0.22)
+    {\textsc{Bitcoin}: coins, spending conditions};
+
+  % Ethereum column
+  \node[part, fill=softgray, text width=7.3cm] (pool) at (0,0)
+    {\textbf{V2 pool}\quad one tree of notes, every asset\\
+     \hspace*{1em}fast mode: both proofs in one transaction\\
+     \hspace*{1em}slow mode: hash proof shared by a batch};
+  \node[part, text width=7.3cm] (bridge) at (0,-2.4)
+    {\textbf{Bridge}\quad each chain's rules inside proofs\\
+     \hspace*{1em}Bitcoin's blocks, proven to Ethereum\\
+     \hspace*{1em}value out to Bitcoin and back};
+  \node[part, text width=7.3cm] (around) at (0,-4.45)
+    {\textbf{Around the pool}\quad txBTC, the swap escrow,\\
+     \hspace*{1em}deposit boxes, routers, Starfish};
+
+  % Bitcoin column
+  \node[part, text width=5.1cm] (taxis) at (10.7,0)
+    {\textbf{Taxis locks}\\
+     \hspace*{1em}a key encrypted to a statement;\\
+     \hspace*{1em}a proof of it opens the lock};
+  \node[part, text width=5.1cm] (tacit) at (10.7,-2.87)
+    {\textbf{Tacit assets}\\
+     \hspace*{1em}confidential tokens on Bitcoin};
+
+  % pool and bridge
+  \draw[link] (pool.south) -- (bridge.north);
+
+  % Ethereum finality, proven, opens Taxis locks
+  \node[lab, anchor=west, inner sep=0pt] (fin) at (8.0,-2.1) {Ethereum finality, proven};
+  \draw[xing] ([xshift=3pt]fin.east) -| (taxis.south);
+
+  % value, both ways, between the bridge and Tacit assets
+  \draw[xing, <->] (bridge.east |- tacit.west) -- node[above=1pt, lab] {value} (tacit.west);
+\end{tikzpicture}

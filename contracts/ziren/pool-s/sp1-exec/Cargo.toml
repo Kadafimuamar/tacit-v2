@@ -1,0 +1,57 @@
+[package]
+name = "pool-s-sp1-exec"
+version = "0.1.0"
+edition = "2021"
+description = "Executes the FROZEN SP1 pool S guest ELFs (contracts/sp1/pool-s/elf) on a witness stream, for the Ziren-vs-SP1 public-values comparison"
+publish = false
+
+# Execution only (no proving): the light prover of the SP1 6.2.3 SDK, the version the guests' sp1-zkvm resolves to.
+[dependencies]
+sp1-sdk = { version = "=6.2.3", features = ["blocking"] }
+sha2 = "0.10"
+
+# sp1-sdk 6.2.3 asks for its sibling crates with caret requirements, which resolve to 6.10 today and do not compile together
+# with it. Every SP1 and slop crate in the build is held at exactly 6.2.3 here (unused as direct dependencies: they only
+# constrain the resolver).
+sp1-build = "=6.2.3"
+sp1-core-executor = "=6.2.3"
+sp1-core-executor-runner = "=6.2.3"
+sp1-core-executor-runner-binary = "=6.2.3"
+sp1-core-machine = "=6.2.3"
+sp1-curves = "=6.2.3"
+sp1-derive = "=6.2.3"
+sp1-hypercube = "=6.2.3"
+sp1-jit = "=6.2.3"
+sp1-primitives = "=6.2.3"
+sp1-prover = "=6.2.3"
+sp1-prover-types = "=6.2.3"
+sp1-recursion-circuit = "=6.2.3"
+sp1-recursion-compiler = "=6.2.3"
+sp1-recursion-executor = "=6.2.3"
+sp1-recursion-gnark-ffi = "=6.2.3"
+sp1-recursion-machine = "=6.2.3"
+sp1-verifier = "=6.2.3"
+slop-algebra = "=6.2.3"
+slop-alloc = "=6.2.3"
+slop-baby-bear = "=6.2.3"
+slop-basefold = "=6.2.3"
+slop-bn254 = "=6.2.3"
+slop-challenger = "=6.2.3"
+slop-commit = "=6.2.3"
+slop-futures = "=6.2.3"
+slop-koala-bear = "=6.2.3"
+slop-matrix = "=6.2.3"
+slop-merkle-tree = "=6.2.3"
+slop-multilinear = "=6.2.3"
+slop-poseidon2 = "=6.2.3"
+slop-primitives = "=6.2.3"
+slop-symmetric = "=6.2.3"
+slop-tensor = "=6.2.3"
+slop-utils = "=6.2.3"
+slop-air = "=6.2.3"
+slop-fri = "=6.2.3"
+slop-keccak-air = "=6.2.3"
+slop-maybe-rayon = "=6.2.3"
+slop-uni-stark = "=6.2.3"
+
+[workspace]

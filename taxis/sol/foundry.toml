@@ -1,0 +1,17 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = []
+solc = "0.8.39"
+# pinned like contracts/poolv2: no opcode newer than Prague, and no metadata hash, so the bytecode is a function of the source alone
+evm_version = "prague"
+bytecode_hash = "none"
+cbor_metadata = false
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+remappings = ["oz/=../vault/lib/oz/", "taxis-vault/=../vault/src/", "relay-pin/=../../contracts/poolv2/script/"]
+allow_paths = ["../vault", "../../contracts/poolv2/script/RelayPinned.sol"]
+fs_permissions = [{ access = "read", path = "./out" }, { access = "read", path = "../gate/program/src" }, { access = "read", path = "../gate/mainnet-pin.json" }, { access = "read-write", path = "./fork-gas-out" }]

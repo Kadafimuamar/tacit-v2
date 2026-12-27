@@ -1,0 +1,21 @@
+[package]
+name = "bridge-operator"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Off-chain operator tool for BridgeGate's Bitcoin lane: turns Bitcoin blocks and the gate's cross-out log into the witness
+# streams the relay and mint guests read. It only depends on cxfer-core (by path, never edited from here) and writes no
+# serialization of the mirror: see README.md.
+
+[workspace]
+
+[dependencies]
+cxfer-core = { path = "../../contracts/sp1/pool-s/cxfer-core" }
+serde_json = "1"
+hex = "0.4"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[dev-dependencies]
+# a BIP-340 signer for the burns the tests make (the core's own test signer is private to the core)
+k256 = { version = "0.13", default-features = false, features = ["schnorr"] }

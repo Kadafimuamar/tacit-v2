@@ -1,0 +1,24 @@
+{
+  "what": "slow-mode pool guest (fri72 guest, contracts/poolv2/ziren-fri72/{guest,core}): the program S0 ZkStatementStage pins by zkm_vk_digest. It verifies each spend's garnish packet (profile word Tacit/PoolV2/FRI72/v2) and is handed no witness",
+  "status": "PROVEN: a real n = 3 batch of this ELF (the three real garnish packets of test/fixtures/garnish) proved on e4e7f03c under the final key catalog (vk_map.bin sha256 0a854f6f368da9f2eba0c91f3c524421b64b0bcfba94404b9c5865028f6e94fc), zk shrink verified natively and by the streamed contracts (ziren-fri72/ziren-proving-run/packets-n3; DualModeRealTest publishes the batch and verifies its spends). The ELF was built by the recipe below on a rented box (2026-12-26) and twice more on a second one (2026-12-27): the same bytes each time",
+  "runtime": "z0r0z/Ziren e4e7f03c011e212d96bebd223108c6f61536949c (tree 11eff2702df48833478a95344699159452c13bc2) = 9dad0989 + repro/patches/ziren-9dad0989-production-e4e7f03c.patch",
+  "toolchain": "zkmup 20260917 (rust-toolchain-x86-64-unknown-linux-gnu-20260917.tar.xz sha256 9941591039104e314e7bba6485298dac626e69eabf6c371f2c61e81843cb122f)",
+  "lock": "repro/fri72/Cargo.lock",
+  "build": "sudo repro/fri72-guest.sh (chroot, guest at /root/w3/fri72, runtime at /root/w3/ziren-e4e7f03c)",
+  "elf_sha256": "6a07b22c4f8c6f50db86ce0453315045656781c7fd1ab5ef2b36cd8fcca9f8c1",
+  "elf_bytes": 270176,
+  "program_key": "0x002d91031573a6c408babbb1d8d296b017ddf826d146b6c251d94d94549375b3",
+  "zkm_vk_digest": [
+    382239114,
+    1558819074,
+    391607867,
+    220818177,
+    1055899958,
+    1159387913,
+    598907688,
+    1418950067
+  ],
+  "key_derivation": "HashableKey::bytes32() and hash_u32() of prove_dump's vk.bin, computed with the e4e7f03c runtime itself (zkm-prover); repro/vkey (zkm-sdk c7e7058) gives another key for the same ELF and is not the proving runtime's",
+  "recursion_vk_root": "0x00fc025313061e684a04e059b5346170a500c101490b63173299b62597e3ad1a",
+  "zk_shrink_key_id": "0x47cd48c96eceaa2ba160da2e49acab5f2c2156913e43eec2d6fb1b9ea5e0a6c4"
+}

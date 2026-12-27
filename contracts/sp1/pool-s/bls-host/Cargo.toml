@@ -1,0 +1,17 @@
+[package]
+name = "pool-s-bls-host"
+version = "0.1.0"
+edition = "2021"
+description = "Proves the frozen pool S relay and mint ELFs on a witness stream through the BLS12-381 SP1 wrap (BridgeSP1Verifier's key)"
+publish = false
+
+[workspace]
+
+# The SDK of our BLS12-381 port of SP1 v6.2.4 (z0r0z/sp1, branch bls12-port, commit b3baaf10), by path: every sp1-* and
+# slop-* crate then comes from that checkout. `SP1` below is where `prove.sh` clones it; start this crate's Cargo.lock from
+# the port's own (prove.sh copies it) so the third-party crates resolve as the port's workspace has them.
+[dependencies]
+sp1-sdk = { path = "../../../../../sp1/crates/sdk", features = ["blocking", "native-gnark"] }
+sha2 = "0.10"
+hex = "0.4"
+serde_json = "1"

@@ -1,0 +1,690 @@
+[INFO]  snarkJS: Reading r1cs
+[INFO]  snarkJS: Reading tauG1
+[INFO]  snarkJS: Reading tauG2
+[INFO]  snarkJS: Reading alphatauG1
+[INFO]  snarkJS: Reading betatauG1
+[INFO]  snarkJS: Circuit hash: 
+		184b11a5 8ec769f4 f11b35f7 b482e1b3
+		4b442c66 200f38fb 0fabd54c b132df37
+		864e99b7 b1eec107 aaabc2b8 9526770f
+		43502848 1d67bb3d 00f1dedb f1b099da
+[INFO]  snarkJS: Circuit Hash: 
+		184b11a5 8ec769f4 f11b35f7 b482e1b3
+		4b442c66 200f38fb 0fabd54c b132df37
+		864e99b7 b1eec107 aaabc2b8 9526770f
+		43502848 1d67bb3d 00f1dedb f1b099da
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #111 beacon:
+		d7df0418 87976a2c ba539721 c9541b32
+		0591778d 1ae172ba ea70307b 16fe5e90
+		e9fa44f6 3e2bdd8d 8383ecc0 2f21df82
+		36b7a15a 082345e3 267cbf51 7f08df78
+[INFO]  snarkJS: Beacon generator: 3a4fa943460389445c754d3b0e60af4fbb9a37f5852af0d75a4f319a4bffa504
+[INFO]  snarkJS: Beacon iterations Exp: 10
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #110 :
+		3790348e 6aee2e69 fc97b232 235c729d
+		b59bf379 46c51ed6 c1cfa91c 991689a2
+		667ce3d8 f482215a 4026905f 12a7d306
+		66d9e0db 4593a7e5 41ea36bf 61becedf
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #109 :
+		6be3224b 0a4aef3c 9d8c52d3 9739d7e6
+		a6c48861 79d0d352 d04b0646 b292c400
+		2d8e444b 162ed248 8a992b9e a09d2be4
+		db34199c 7b9facb8 22f27352 27aea437
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #108 :
+		0510b1db 64375c76 33db40fe 358b824b
+		a816c6d4 a5104731 761484b6 cae6fbb8
+		d7052a18 e2a2e6ae 57eed943 f270b1fd
+		107c0e8b d5e08e29 3bcd2911 2a4d7bce
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #107 :
+		0f1c00d9 71ee0323 c982a0d0 92ba7048
+		469c1d6b 37357f48 bad67f00 c4f8fe5e
+		a9216824 9e6a848a 2538d6d5 9ca9551f
+		9ed6b75b 27c903ea 245c0676 1bf0caa1
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #106 :
+		c43a594f 5dc12835 dbed4f9a 1cb9db30
+		0b4bf5b3 d114855f ac724bc6 7d3df990
+		7c9c2e04 21265768 ba8192b3 0e0c0172
+		5e7153d2 bd83b891 8042d279 12e0a54b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #105 :
+		f3f3526e 419f425b f727fd2d 1ee85676
+		d14c9b1b 6ed31c27 a24057bd d19ff580
+		69703751 264f4fbc 29934bcb cf6728d5
+		942a8bfd 5d858161 b3a45a44 60638f4c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #104 :
+		2c8f0d6d 5cf3d596 9487b6d1 b3343c79
+		e35f6e95 64dff029 c5c8d3ed bdd317a5
+		443ee818 bc14c8e9 87b243ba 67e150ba
+		80324d17 efbb6bca 13588b63 86debc70
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #103 :
+		b5f37e8f 2221fc9d 7e44ddbf 83b6bbf7
+		30a9da46 5ca5a2f6 8f8a653d 8568b245
+		1211afc7 13c859d7 a9f03535 8d0879cd
+		cb334f14 51c977d2 ceeacb75 ad99e732
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #102 :
+		38cd7fbb 8159f90d b73efc40 8f8e8d55
+		b400c8cf 3c5f35b9 9a8a0bf5 6ab0203d
+		3f7e8a57 0acb2a94 50076a36 25b81ddc
+		5d42ac0d e3a05842 f3dd39f2 e591f31a
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #101 :
+		87e691e0 3715337e e07ac348 739efa02
+		0faa66ae c23f2a3b 409c9c27 8d7a5c18
+		0a5e79f6 ba03395e f5dd4c81 57ea15b0
+		f7d7446d c3ce5efa beeb74ed 947ab6cf
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #100 :
+		8f9c70ed 9c27085e dd5fb17d f4cb4905
+		f8dc2952 23b1e2ed ad723564 0529481c
+		2adb588f 62e0fe22 80fb05a3 e26f5039
+		e65f2779 b90e17f0 e2fd2d97 5000075c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #99 :
+		461327cb bc3fc1cd c97dee23 ba13e97d
+		6376bc86 f4fe0da5 46be6c71 bf5f4140
+		77541ae8 c23fb7de edfa1cf5 341d6de3
+		ba5c873d b851ac90 c423f861 f23d625b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #98 :
+		920dc19b 3cbfd302 a5310ef5 29957bea
+		39143860 cd28f8d2 f74fb259 93a2f7cc
+		0d01dc07 9f74d3c8 67da4321 1bed1536
+		49bf5e5f d93789d8 264a29a8 b1abb8d8
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #97 :
+		926d590b 44fcfcac 2ae8068b 9f2c0c33
+		e344d034 0ce45931 34ccd0e4 e6f05959
+		538be080 fd04f6e0 cc2cad20 3f7e9b59
+		b7c81598 0605cad5 8b7017a0 3940ba97
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #96 :
+		f18f9fe3 0a338c14 aa788d35 53c2ee80
+		7f778eb4 27f27c53 00696c4d 287b2e31
+		3913a383 e3036967 308c5582 fa0bb9ff
+		f527c593 aec21349 290cd004 f0426d59
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #95 :
+		ef5bb932 c92ae27b 7582aaea 10a6a13c
+		d4d33a23 d8897e82 9103ce9d e7691c07
+		de075e63 b421aa11 f319d605 4ab7dd30
+		e74e3171 ad301a4b e315d140 d65eb099
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #94 :
+		4417b788 76f44a93 f127b18e 9ed84e62
+		5414cf97 436ccdf4 35effcdd 6259a91b
+		cd1af26a 8ca87a94 c2257d41 710e114c
+		f4276f0c f78f3c6e c1310b90 721762df
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #93 :
+		788389bd 79ff362a 58a5449f 2dc1c5cb
+		b955ede6 0e796f11 23e508be e34cbea0
+		70c3a094 89d444f0 ed535358 a0264213
+		4b994a7a 536ce8ab 37acb144 d1e07a42
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #92 :
+		13bb5e96 00170831 ccea96cc ca9bd637
+		36490459 ad9a7ee2 63f3b298 df63134f
+		0efa490a 399450b4 01309eab 59efce3b
+		a324536f 81b4cbf6 2a1bf679 9012cc97
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #91 :
+		deb40ac4 9d3dd4e9 e9552e41 5dcea7b7
+		049053cf 62456b98 f1f5fbee 28edf1d4
+		082ceaaa 55884e1d 1830b4a1 38a3505c
+		ddf18e47 5c76c205 1068d7ab bcd5df83
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #90 :
+		29eca61d 2247d41d f97d8440 1b1cc6fc
+		0f1a182a c66be1e3 fe26ff23 b350cef6
+		922a3bbc 6dea2ad9 d969c0f3 fa469aaa
+		d539160c 2cf78b3e 08c81b4d bcbb943c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #89 :
+		f5a70019 1ade8635 706c340c 27dd60ea
+		7e3b70a1 505396f4 b7b3f277 81e5e3f6
+		93847f5e 6186a4f2 fca459b9 c93a9fee
+		53f2b18c a5b23d54 3c85c273 0ef69617
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #88 :
+		80e08908 1b5e34a2 e28440b7 6d414f38
+		a1f25a5b d9cb30b7 93466f22 525dc397
+		df449cde 541c1d52 0e51894c c6b4e9d9
+		b7c39df6 a94f795a c630e327 7fbd5043
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #87 :
+		817498b3 86caa875 7ef3ddf3 7d4b565e
+		982ed878 96869a5b c16be195 7fc021a6
+		4ec3aa85 5210802e 07bdd688 dbf63d52
+		cce4ddd1 c2ca871c 9f81b6b0 d51ac66a
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #86 :
+		e96588d7 f6e38f03 2e7af3b1 0a58513d
+		20e397b6 7d0b8135 9de3a177 bde15e65
+		b65f1699 23b393db 6e0e0ea5 da0c8cf6
+		4de85db5 30d710a2 5d3edf39 76baf880
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #85 :
+		2bb4dccb 7f6a77a0 4c04015e fe208387
+		092faa22 68f660a1 c4eb2577 82f61808
+		96f748ad 30cb5cfe 76382970 cea93c5e
+		726b11e9 cdcc33d4 0e8f7f66 ff4ed35f
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #84 :
+		49f4b871 988191ab cb9864b3 0fa77f62
+		70b5493d 79f7030a 7c9d8cda cd51e39d
+		dc1db861 a7703d9e 4819766d 629a62c6
+		ddd58942 c6c4c68a 39b089ac 86c39b41
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #83 :
+		ebbf6272 0d9cd59c 872ce45c e71928e8
+		1f6a2a61 7a7d4bbb 5827e095 986515c5
+		cd775e80 40e002cb ef4f293c 4d66551f
+		066ee177 a9e1ac01 03dc84c7 daa6843c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #82 :
+		67b5a566 daad7468 eafe1127 98e2a2f6
+		bbe95504 9d597ff2 e55293f7 0c444e2e
+		92721e3f 33798956 adb5a5c6 a91567c8
+		00593da5 6031665c 17ec4c10 b5720f5f
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #81 :
+		4279a195 6e1f9a9c 6bc691d9 500efcce
+		2f682333 5cc474c1 e84383b2 99c99df7
+		dc631a85 17473085 653085c4 fd5c99ae
+		38fa531c 55843fe9 e66be2f8 4fa4bce7
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #80 :
+		8525f56f 2d203dda a1594490 aab5c7e0
+		e8f0bfbd 0da97a29 047d946e 749b0d5c
+		bf3afdd2 a70ca647 83620224 5e5e6a08
+		eafec2ce df77a7c2 c36a1b55 39f57098
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #79 :
+		3f26c8cd 96691632 cb1d7bb7 484ff3e4
+		2c68a3f8 4a38429b 539d6692 861e1c08
+		897d3174 c455aa26 128f96f5 c66c1c74
+		f123680a 93780926 46357379 09e97ff2
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #78 :
+		d616bcab f75416d2 356708e0 abf9a13a
+		b68148ed 3c0db683 65c891c9 289bad6e
+		5ae8d58c 35bf8c0f 0f3c6d53 d3148c30
+		96fdb7fc 3892814b 1c8d7607 deaaf863
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #77 :
+		abeeaef0 7f3c34e0 d098b05b 6831a52d
+		a49c4dbe 859b6cc0 6b989391 aa6b5583
+		d80571f6 88508c08 799c2a03 ee937cb0
+		057cff68 35cca63f 53453a24 d2400545
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #76 :
+		659c4d53 e4d48b7a 38476d12 5b6559ca
+		b8c58171 7ceca784 1f4e18ef 6ca137da
+		3ba5e4c4 bc50b52c 37361bea f2a1a7b6
+		8ca9b923 91d34f27 415df878 99f49993
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #75 :
+		33ef8023 89671e18 62a79a30 9579724b
+		1c199201 12167dab ffc6fdb2 8b2a39b9
+		88a3bc28 c8f1cd42 14b9f848 56ddc90f
+		eaf270e7 3e2c0749 2a54c032 e3045655
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #74 :
+		8237969b 47af7b54 45bfe552 f0890478
+		18917d66 dbf76d52 f5057ef3 fed75a20
+		f420f264 23b3945c 6099111f 878febf4
+		05ca047c ab4651b7 45b61a2d 93761097
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #73 :
+		ec1facf4 8e3412bd b5bc8a45 c6866260
+		62424eae 46f96bf3 e103b1c3 f7967236
+		7fbc5b19 72cec217 cc73b1fe 3033eb71
+		748dfde4 44b5edaf 4b63e6fd fae4a695
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #72 :
+		ce7ad46f e7bb3ff8 b8e0e8fa 00381907
+		8acd2393 13df32c3 0601e921 505ea67e
+		39c0c290 9e40ea8a 5bf29c43 2b3462a7
+		69dbbdb1 e9f0c9a8 97a4e1cc 08a1804d
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #71 :
+		7357c9d7 185d81b4 0fc68007 b144e856
+		fb5a4300 15837d4f c10046de 43bfc2b8
+		01b0cf94 8ed4a726 8a77619b f4879deb
+		1df07190 184bc0a6 96e21c07 8f444d4d
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #70 :
+		7ac3ac7b 2eb3f9e6 13cfe858 6be55d92
+		f7c82641 641a9050 c19a3e6c ae337bb9
+		e1ef6c0f 0c2c76e7 5ba330a4 118e8030
+		c04864a1 a49113de 568d5355 da7f5423
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #69 :
+		b7becc1e 3aa9b48e 946c0bf2 293449a5
+		9ca7ed91 037bfdfd 8b130af4 9cc9a353
+		e302e907 cefdc3e1 8d497854 32945408
+		c314932c e936129f e47681d1 de5627c9
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #68 :
+		8337c363 877add24 ad4c4de2 1c40c261
+		b0f59b5a b6da4f04 c77c7820 29e538a5
+		21db4db9 ea42d693 826a5206 ab1dad0b
+		40c382fb c81d0ecc 82d4cde5 ac8b71e4
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #67 :
+		505832b6 388801b0 d72e3e82 3ddda2de
+		80401810 08f11824 fe307a63 3d183c02
+		6450c095 a60b8a02 dc83c4c0 31655a6d
+		d27d115a 51814096 b482ae3a af57357f
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #66 :
+		538790f7 c9f54fb7 7c5f043b 2ecf640a
+		4297e7dc f0da5031 dd5a5334 1567973d
+		a3e66620 57c54325 ace0202f 00cb64a9
+		ec6e6bbe 2ab9e94a 1f9fcee1 eb394405
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #65 :
+		68ab439c 046369ff 9e4228f9 36dd7ec7
+		1fe07a01 a66a1560 1be6cc01 7357e878
+		6d475e75 4ca6adfe 14c2cb62 16037c02
+		79d3aaab e73a4bd5 66f465ec 27120b6c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #64 :
+		c6a9f24e 4a4b66e9 f14461a0 279011c9
+		0c2d41ce ac1959cb da6dbf46 2b954ddb
+		70f4241e b08dcbf1 0a054eba 28c98737
+		496f0c31 5c4026d5 726d7b3a 9b4d8ead
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #63 :
+		573fa506 f13f219a f4c3d292 4e9d55c9
+		ee296c81 2410041d 619a5cc0 2134d207
+		4725c67c 37c21714 1fa8e0da 39527b75
+		a59a34a3 cb48107b b3dd2351 f6a7600b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #62 :
+		1a35d8ca 4c3e6bdb d34164ec 0166bfa6
+		9cb098c0 40c4f96f 72cb8b7e e68f38c2
+		d49ecb3f d6ee5e64 49731e0b ef575e90
+		be295425 78020cdb 8e8f2a56 c7db965d
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #61 :
+		598233be d64f4011 0f3a2b96 b5cd491f
+		e207ea7f 670981f7 b020e678 8d0c0563
+		2544000b 82596fd3 c47dd7fd 0f4aec2a
+		02b5089e ed084ad1 dfa6bcc1 65a0ecd6
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #60 :
+		cffb6ef5 ae28da42 9b585da2 8a36faa2
+		42a3de71 fb5a88f5 c5d88f7b 576a9b7f
+		8fb6a148 a492fb5d 8a5536b9 5cacd5ee
+		b93ebbd6 bf920d4b b784fb6d 1969ca51
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #59 :
+		37f9aed7 8db8b329 66d94ac5 56c3a5ca
+		2dd08f91 7d1a07b5 76a5b233 4c7b1c56
+		2a43b4c9 0e38f74e f73f6d92 d0fd53ec
+		a247e9f8 483f6cc7 8a494045 a5ff7c78
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #58 :
+		cdfe3521 bc71bf32 a2ca1d87 b15cc3b0
+		756fec88 98a69df9 59512280 fff7cfe6
+		e460bb5f c943a4f0 9042a654 b6f3e1d9
+		1820da74 427d086f 89143585 7702e73c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #57 :
+		c8a65518 9612b4f3 d51a2764 aa87262a
+		39e764e0 d799221c 0701b93f 21d24c1d
+		7ca26943 cc7307da 3e82f0a3 84a6bfe8
+		421e3746 4aaf93bd 09ce00f8 7d74a3c4
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #56 :
+		9bd31ddf 868159e6 7d202f50 693d7367
+		1a2fbc11 6c797ef7 9c5c985f ce061b8b
+		4a54cd55 1c5d0a22 b8abc388 e463d746
+		fa9ea41d d6dd2100 27e15b6c ac97d113
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #55 :
+		515af1ca ef33a657 ad0d9586 ff3e5663
+		369ea247 e4297de2 fa189228 cd958131
+		1226a5d6 960883c7 a41a18fd a8d69c1d
+		18cf2c5e 56405ff5 3a278646 3d5ad41b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #54 :
+		696dbcae b0a409a1 987c9cac 1f58eca2
+		28410302 31112798 bac6d582 4f9af396
+		1c85c743 e5b6ac42 846d0b16 e1f92eb9
+		132a1153 d5bff0d3 c9a591c1 1396cd07
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #53 :
+		bf8e9577 33cae8a8 f49359c2 225a0168
+		571d9f1c 0dd8548d c69a4dec 9ee9ccce
+		32ec4c79 68e3c703 dfc7b1e7 754e1086
+		7b086471 5c0b4b60 bd49275e 33f649a8
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #52 :
+		24658d21 aaa6e952 7c6212e0 4cf1e191
+		5836c022 08329d01 a87246fd 02fca1b7
+		44f25b93 faa11025 be5e40c8 edd89e89
+		7c0702cc 8eacfa92 36e21d7a b856c8b7
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #51 :
+		e7d255a4 5a78479b 8fc685a9 9f2bd14d
+		3957c12a baeb081b c495debd adc5404f
+		b87b7923 53027541 c1ae6756 15c3d5fd
+		46677c35 9029b963 217f999b 6b9ac4d7
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #50 :
+		d48d28e3 192f56dc f5c94e90 4b614628
+		5fc0bf8f b6240a36 e1d8e9de fdca2e9c
+		5a2617fd 8e8c61df c6e15641 08567ff5
+		dc208548 cba296c4 39fa8e99 787c9d4d
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #49 :
+		53ae14a5 e7660670 a918d485 04f4205b
+		bf3d4aa5 0cd706a0 6a757d32 42596732
+		cab6631c 2090cd1d 7534e8fa 34ddd28a
+		fc084aff bf1d84d0 ea5983ae 4e1f5dfd
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #48 :
+		7e696c3f b34376d2 8ba569b3 5b058601
+		1774b7ba 726c8cf5 69a052f9 ba82f992
+		aeb63180 bab8a550 49446b2a d5563c09
+		94a6bbc6 5497181f 1a5c954d 3db262dc
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #47 :
+		47a7baf5 ca13938b cb59af2e 9746c386
+		016742b1 376a3fdb f6e56af6 3d36aa86
+		615fddd5 55e71811 5d234df8 7ad64e50
+		ce48d3d0 dd43436e c782f475 aac9ae13
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #46 :
+		da78d028 1b50833e bbee36bf 475800ab
+		6465a2ed 3935a9b1 ff0b3ba7 f935feb8
+		8d2616bc 42240ef6 bde52c63 66b35fc0
+		256b657a 3f28af2a 0faf0617 0a34bdd1
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #45 :
+		3adc6c10 6d561182 dbbc9e9b cc93256e
+		1f06393a 521ab012 3773b711 b4439d09
+		3d4f96de aaa06946 91595d3c 6c5dd1ba
+		bded0ba3 b921433a 82458058 4c4e1c1b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #44 :
+		bd13547a abd5f71f e3342fd8 e0a60b4a
+		97023464 6a6962a9 be56f249 3fa50bc7
+		4767d829 5ba3e3f2 88440ab1 d91ac42f
+		d47a22a3 cc4b9c1e 505bc1fd cc471f40
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #43 :
+		66a4a267 15a0f863 2b210344 afa27800
+		f3d2888d d19ed8b3 0b29b7ab b838d6de
+		f36875a4 eb30fc9e ad01e4aa e7a36d8e
+		9f5271bb 58bdf934 5b45e1e0 2dc6c79c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #42 :
+		5e4a7443 3255096a c37b1db6 50052513
+		dfd487f5 615dcc45 3291b509 00a24116
+		7ea21864 51fe7dec 6e14cfaf f7e8d65e
+		5cf2eea4 ac9eb594 4090cebb 94351da3
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #41 :
+		4f84a9b9 bdf84cc2 3b5de47a 385ea859
+		9c8148e7 5a32f279 17239835 84170607
+		b4fad5eb b5285af8 4f14454a 0e133e45
+		be1efd8e 73bef34c c228cb1b 337deee7
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #40 :
+		8e61ea39 31a7696e 6d63fac1 5004ffb9
+		7b775481 46bbd952 6316daa5 bba816d0
+		4c174978 f65ef923 ad089ea4 2386d655
+		9128f1d1 8a256a83 7319da0e a69cf587
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #39 :
+		0d64874d 7ddd7112 5749f594 c66ff67a
+		e4cd813c 2375fd41 45c2ddc4 1bedd3f7
+		c9598621 26c92219 f1845097 e862b014
+		5d779df4 3a717f7e ae343176 ed327bac
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #38 :
+		6cfd0f23 61f3d71f 04f6fa38 bbf546e0
+		d8c29008 7b6b57a4 89369830 270e4590
+		a7829a31 118bf881 5a06afa5 f1cd65a8
+		844c9946 c0d8586a e46cf675 0a0e96fa
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #37 :
+		1fdbecd2 47c0f4b4 a2a7c68e 623a8dbd
+		c21be436 ce964991 e68c87b7 d5566706
+		4ae601c9 4710fde6 359afdb5 d0d84326
+		4744a5c3 43000e25 5c34f85d 26a3eec8
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #36 :
+		5f93dc1c bc803bb1 e6243df2 46457bad
+		3902873e 0d8095aa e5a8cd4f c5f21294
+		d85455aa 36834386 bc6917a8 a84af1f7
+		32a7a46e f0a47ea1 609eea4c e270f99c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #35 :
+		3bba9004 4bd58861 d95760d6 b59d081b
+		505051c3 26550047 e5816ab9 5e17fd21
+		e15058cd 5b94e87d f37a4dda b49c321d
+		de532740 ce60cb77 ab88e994 05c04843
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #34 :
+		fe609326 56f543c1 97b87521 73f02867
+		0f0deee0 7ff7e9e9 725dca44 42966426
+		0cd35d47 8367bb7c fcb82d10 323ecda0
+		45ae1bb7 d10a73b9 98f2b79f 4a3c8485
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #33 :
+		19c9cb97 4d3a62e5 c24ed578 afe3f8d9
+		f1ac4d28 c2485989 075aa8c9 710df705
+		d623e9f1 8f17ec2d 8d01b7d1 ad30b68e
+		0fd39dc9 50bc8e80 1cc18d1b 98f257b0
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #32 :
+		8e0867d6 26aa3d5c 0169eaf6 b8c23d51
+		30d9e083 da1f99d0 53b6a2c9 b35e03e3
+		42c52653 8466ae09 be170435 4da07103
+		306a5cc1 7887f26b 4d96648b 7e8b9d52
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #31 :
+		27ca3c55 ab15b099 affb0bc2 274aba68
+		d46fbf64 0444c3cc 957af768 df3bc2ae
+		e3d89fb4 acc6a2b1 0b3aebcf caa30bec
+		d22bdd0e 92174a95 4ff21a87 2bd21f16
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #30 :
+		a5396190 49519dc1 df8c97bc 781f7485
+		bb614fac 1768585a 34fe78db 1a18b361
+		39f43e13 a672d477 36c066c5 d3d25243
+		cd9d2e64 45c09355 68b325a2 b30e0ac7
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #29 :
+		06018b34 24dd6237 84553c55 354ae219
+		4779cc15 d9f238e0 31d6dfa0 d3e28fb6
+		bf8f23e6 e6448420 8c12caf1 a66a7208
+		65479ea4 d3abe452 09c2362c 1f5f4f9f
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #28 :
+		ad5b6098 17147a3f 18fa5959 d025f4dd
+		ca4eb2bb 2b9c01b5 c7506140 6466f772
+		08a57e89 e0c4a196 b6b79721 bd97803e
+		9f67c199 a07ab029 a9fa5668 7cda2d0b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #27 :
+		09c2c0ae 2ad4a2f5 85d65574 17c6a572
+		bc60ae3c f51f4de5 231be1d1 f7b441dc
+		9e3432f8 1207da03 ad938cff 5be0b162
+		34e181e3 8f849d3c 1b01ba7c 726ad3bb
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #26 :
+		74f49a03 b14ef89d da632e19 424ad562
+		15b16e84 c57a345e d831ed24 2f61e4b2
+		7c160568 cec39047 531a9b57 7edca4ad
+		e3fe7c0d 0b2f4ec7 931c4844 b14d48f2
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #25 :
+		bb64ddd8 e0ae9473 fc1dd1a8 2afb5328
+		0a322484 ab8717e0 7ffbbff8 96729848
+		cc06b130 60674bc0 60f4a229 ed1a777e
+		5b977080 bbaf5968 8f09b66e 6139b8b4
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #24 :
+		cb05755f 24dcccf3 a1a5de31 8a8aaf3f
+		3f32db28 67384378 749809b1 852ac205
+		5f247c41 ea787ba3 b52c1994 cc779fdb
+		6b2b9f11 ae015219 24b99675 9943a37e
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #23 :
+		38535a1c db382d68 5fa491f6 944725e3
+		aa916c71 55c1f5e3 c0d2d21f 0ce829b9
+		e66eb0c9 c7d92308 3f79797a 497cda12
+		24d152d4 91f5be1e 6b853777 855c17ab
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #22 :
+		94af9f5c 99cf9aeb 54bd4304 5ef0e81e
+		f7043df2 fb3c60dc 2520e8e1 fe34ee06
+		a063816e 7afd680e 4263d914 a57641c3
+		2e0902f3 eed860b5 bdc1a7de 1a09ef32
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #21 :
+		903fcf6f 062087cd b7c6f043 1859ae37
+		fb683353 1427e7df 326f0ef2 9f396092
+		cc46a5cf 6d32e291 db6b4588 b6a113ce
+		81be1d54 6a0c2e76 3216ed97 7c57dd21
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #20 :
+		b637219b 306d4107 a4c71e6b 8efec788
+		1a08186a e6c7f7bd 0a0d574c ba3ba839
+		2d4bf7f4 fdd527e4 b59d0725 edc1cd69
+		47a6e3e3 3643cfcb 8b88c0e5 16348d64
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #19 :
+		c72580d0 d991ce24 610457bb 48a68ce9
+		68e66e86 e12ef143 3fb9ab3a 5efbe6d5
+		5148fb56 8f834239 74d1e8af 9862a137
+		aec5a0be da634b9a b23ae746 02135484
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #18 :
+		2ca3f65d f70beb8f 73bd6eec 2d07b2d2
+		91440c86 9f83b485 241fd863 9441943f
+		442014b3 5ec6de8f 19947a26 25f38c82
+		08ff3b15 9dc6da62 5325920e d28f26af
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #17 :
+		96733501 270da1c2 89943411 5c8f9e25
+		01ba326b 7b661f1c 2051a4c7 a239ab3f
+		5935ebcb ce971854 e53a46a4 437cab4c
+		0ef0e9b8 ed12af42 6ecc375a 2180a0bb
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #16 :
+		59b98c7e b179d12e 3616f0db b2d352f5
+		5f4c921b 8419377f a57f6297 e2524cc6
+		41bbf198 9d0b566c 1816cd9b 56206a5a
+		1974d54c 920455ec b846e887 ce3e33d5
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #15 :
+		fa1e5350 58d7b952 3449cb88 af9f96ff
+		02c91156 576240aa c468faf1 509ba0e8
+		d0b54fbf 9035659a 202038c0 911adcb1
+		3958df78 866c3987 329c5a0d 67fd388a
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #14 :
+		f0bb86d1 679c8664 b0b1f1a2 ba035b5e
+		1a7169fc 4ed51dcd 2bf1f0d8 c95842b4
+		4fe2d989 35a3ad5f 29467803 a37cc39d
+		60bdb712 73f5a413 f54c967e c255ca36
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #13 :
+		b038036b c89664f1 ae8b2ba9 bbbf6d22
+		3f0bb3c7 df7035da 62eb80ef 08af9ffd
+		ea174e3d a8f32fc3 dcfa78bf 88324f77
+		0e1cd49e 41b27c32 37a79d58 bf9ae012
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #12 :
+		221895aa 0068f9d7 7931fb98 c249c8d7
+		37b7d7f7 e9096f9f fa11999c 0163d965
+		e2916367 b26947bc d3f5b0be 41dd801c
+		3a30166f 21b0a948 e8dbe45d 53b3bbab
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #11 :
+		1dfc4422 9132af05 2900e222 8f1c1a79
+		bdf3d55a 3ba68a44 c4990634 03d1a1b2
+		3a3d2132 6e411201 39fb11ec 11f71ccd
+		b0eae677 bb32b939 20a9313c ed1ace1b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #10 :
+		fc599e72 fe7acb1f c41ed419 2c7268f0
+		937954a9 2d2f2634 0ff5c6a5 a57e2743
+		f1d4f552 82ec7747 5dc3a6b4 2ba45560
+		3b04b594 3a77b7ab 33378d73 77d8fd1c
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #9 :
+		823fd7e9 93e48114 850e6639 75f9a559
+		459dfc22 d56a23ec d138aa54 f729923c
+		d816efbd 267811e2 8c8c1b1f bc5d8294
+		5dd357fa e9fc8f17 41f5ffac 39822e0d
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #8 :
+		144be7f4 435f46be 0d3f38f2 50eb4642
+		942251f1 d7ae04ad 49b209df 02d3444c
+		ebe63484 bc5e6a3c a52495aa 511aad4d
+		1fe5f1c8 8af62416 76570891 7a33bad3
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #7 :
+		824b5e9c 050c9b60 75fe155e b2248c7a
+		af21efd9 b7b7fcd6 cffd9270 e9496e08
+		cc1da789 234dda9f 69a159e5 3c1921d9
+		e0478d8f 77a3473d 37a97cd8 7c90adc9
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #6 :
+		bcfad257 1661d2c7 064b741b e4cf1c99
+		41f5814d 7d93dc1a 78e8e64d 2486cab9
+		eeab404d f99c80b3 40452f27 d811170a
+		99d0c9e5 778035d7 8805ea50 90e1f98d
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #5 :
+		7bb1c004 70a8306b 0ff24264 40a17f1d
+		b8e0e660 6c648d13 b435cdbb e1d50c1d
+		e6d796fc e4c0c310 2694efc6 f4623bdd
+		f6cbeb7c 7f0350b9 279d5301 0ffca105
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #4 :
+		7b87d3c1 19ec44b6 06eedd30 6cb0098f
+		74d38790 2e1c8ab8 8f5b1980 40e3cf14
+		fb68e1fb a4a86c2a 003ef784 57ae9d5b
+		4f531259 269fedb4 4b545e24 eb50f98e
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #3 :
+		6385520d fa114147 82ae303b a82150fc
+		07610ead 350fec3f b7303d35 72f6029d
+		2cce32f0 b762cfce 0424b810 cebed7be
+		edf0f012 7c61efc4 e829e83c 924e3efa
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #2 :
+		a19d340a e6f19c01 a82c9684 2aaf8a4f
+		7e9cbc1a 83a397e6 af0a6839 2d468b93
+		830ad34b 628955b5 3f3b7e2e 1f195827
+		1769c753 f47f9f46 ee7e71ad 501fe444
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #1 :
+		d1d117a1 2c74ccaa 00448026 c6a50c7b
+		3b539021 6696f654 c8d63fb4 1b578daa
+		b36d665b 2fdf5cc6 d20e52cd 64952ae4
+		6548a7e4 ecf5292c 74baedc8 5a5cf93b
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: ZKey Ok!
+
+real	0m56.780s
+user	5m3.069s
+sys	0m6.459s
+exit=0
