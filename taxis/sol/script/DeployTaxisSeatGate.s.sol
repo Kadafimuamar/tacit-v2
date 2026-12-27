@@ -29,12 +29,23 @@ import {TaxisArt} from "taxis-vault/TaxisArt.sol";
 ///           BENCH                     epochs a holder is left out of the draw for each lock it failed: 9, about a day
 ///           SHARE_BLOCKS, LIST_BLOCKS blocks after a draw for the shares, and for the vouches (the longer)
 ///           CHECK_VKEY                the key of the program a share's proof is checked against (taxis/filecheck-guest)
-///         These have their values in `pin`, set 2026-12-27. They are proposals: the deposit rests on the price of TAC on
-///         2026-12-25, and the two windows on how long a maker takes to make a full-size file and to check the others'
-///         (on a machine of 128 threads a full-size file took 1 h 47 min to make, its check proof 56 min and 106 GiB,
-///         and the check of it that another maker runs 48 min and 84 GiB). Nothing here can
-///         change once deployed, so set them again on the day of the deploy. The check key is `CHECK_VKEY_PIN` and the encoder words are `wordsPin`. The header relay is empty: the run refuses that off
-///         a test chain.
+///         These have their values in `pin`, set 2026-12-27: the deposit rests on the price of TAC on 2026-12-25, and the
+///         two windows on how long a maker takes to make a full-size file and to check the others' (on a machine of 128
+///         threads a full-size file took 1 h 47 min to make, its check proof 56 min and 106 GiB, and the check of it that
+///         another maker runs 48 min and 84 GiB). Nothing here can change once deployed. The pool's deploy holds a gate
+///         to the same values (`seatValues` in contracts/poolv2/script/DeployPoolV2.s.sol), so a value changed here is
+///         changed there too. The check key is `CHECK_VKEY_PIN` and the encoder words are `wordsPin`. The header relay
+///         is empty: the run refuses that off a test chain.
+///
+///         On Ethereum mainnet, from taxis/sol, after `forge build` and with `HEADER_RELAY_PIN` set to the landed relay:
+///           TAXIS_DEPLOYER=<deployer> forge script script/DeployTaxisSeatGate.s.sol:DeployTaxisSeatGate --rpc-url <rpc> \
+///             --broadcast --account <keystore name> --offline --skip-simulation --gas-estimate-multiplier 105 --slow
+///         Four creations, the largest (the gate) with a limit of about 9.5 million gas. The gate is built with the
+///         addresses the deployer's next nonces give the draw and the art contract, so from the start of the run until
+///         the fourth creation is mined the deployer's key signs nothing else: a transaction of its own in between takes
+///         a nonce, the creation that wanted it is refused, and a gate that names an address with no code stays that way
+///         (forge does not report it; the check below and the pool's `seatValues` do). Another account's transactions
+///         change nothing.
 ///
 ///         TAXIS_GATE names a landed gate, and the run then only checks it and what it is wired to. A run that stopped
 ///         midway is not taken up again: nothing holds value before the last contract lands, so run it afresh.

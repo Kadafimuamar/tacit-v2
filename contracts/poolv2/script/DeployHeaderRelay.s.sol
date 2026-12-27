@@ -51,7 +51,8 @@ import {ICreateX} from "./DeployPoolV2.s.sol";
 ///         bytes). The same line without --broadcast and the key is the dry run. Then feed it with `advanceTip` within
 ///         MAX_CREDIT, past the first difficulty retarget above the checkpoint (Bitcoin block 981,792) and 24 blocks beyond
 ///         the gate's anchor: DeployBridgeGateGen2 requires both. A header costs about 111,000 gas under Osaka's rules, and
-///         one call takes at most 150 within EIP-7825's 16,777,216. Under Amsterdam's rules a header costs about 374,000
+///         one call takes at most 150 within EIP-7825's 16,777,216: send 144 a call (a day of blocks, 95 % of the cap), with
+///         an explicit gas limit under the cap, from a key that is not the deployer's. Under Amsterdam's rules a header costs about 374,000
 ///         and one call takes at most 44 (go-ethereum `evm`: AUDIT-SCOPE.md, "What was run").
 contract DeployHeaderRelay is Script {
     /// CreateX's deployment address; `run` requires code there.

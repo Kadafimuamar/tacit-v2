@@ -52,7 +52,8 @@ and this file is not where to read it.
   151 ran out of gas at the limit, though `contracts/poolv2/test/ScriptRelayRealRetarget.t.sol` counts 151 as fitting: go by
   receipts and by the estimate of each call, not by a test's count. The relay with the anchoring rule of `a70401404` (fork 3
   below) gave the same four receipts to the unit; there a call of 151 headers from 981,376 was estimated at 16,745,245 gas and
-  not sent. Whether a 151st header fits depends on the headers: 150 is the count to plan on.
+  not sent. Whether a 151st header fits depends on the headers: 150 is the most to count on, and 144 (a day of blocks, 95 % of
+  the limit in the mainnet-fork rehearsal of 2026-12-28) the count to send.
 - The relay before the packing (seven new slots a header; commit `99ec9d1ae`, the one the fork rehearsal below deployed):
   about 199,000 gas a header. 80 headers took 15.9 million gas (the same test, and the rehearsal's eleven calls); at most 84 fit.
 - Under the Amsterdam rules a new storage slot costs 97,920 gas. Before the packing the measured limit was 20 headers a
@@ -385,8 +386,10 @@ must therefore leave about 0.52 million gas for every mint that pays a token fee
   It shows that a step of that size runs in both guests. It says nothing about what proving it costs.
 - `log` was tested against a stand-in node in the test process, with one real cross-out taken from a fork run of the gate
   (`tests/fixtures/fork-crossout.json`: the entries hash to the `crossOutHashAt(1)` that gate returned).
+  In the round trip below it read three cross-outs from a gate on an anvil fork, and the entries hashed to that gate's `crossOutHashAt(3)`.
   **It was not run against a live Ethereum node.** No gate is deployed to read.
-- The bitcoind source was tested against a stand-in node in the test process. **It was not run against a real bitcoind.**
+- The bitcoind source was tested against a stand-in node in the test process, and in the round trip below against Bitcoin Core 28.1
+  on a private signet (69 blocks). **It was not run against a mainnet node.**
 - Proofs and transactions: see the fork rehearsal below. Nothing was sent to a live chain.
 
 ### Fork rehearsal (2026-12-27)
@@ -422,7 +425,43 @@ Anvil forks of mainnet (chain id 1, `--hardfork osaka --gas-limit 16777216`). Th
   account that attests need not be the same; and a full-size block is proved in both legs on one machine of 251 GB (peak 99.7 GiB
   for the SP1 leg, 143.7 GiB for the Ziren guest proof).
   What they do not show: both steps ran on real mainnet blocks, which hold nothing addressed to this gate, with the cross-out log
-  empty. No cross-out was taken in, no note was created, no burn was read and nothing was minted.
-- Not run: a mint through `70-mint.sh` (its checks ran against made-up mint folders, never with a proof), and with it a step that
-  takes in a cross-out, a step that reads a burn, and `bridgeMint`; partial and `log` steps on a chain; a publication carried on
-  with `--resume`; a batch of more than two statements; a step of more than one block; anything on a live chain.
+  empty. No cross-out was taken in, no note was created, no burn was read and nothing was minted. The round trip below does those.
+
+### Round trip on a private signet (2026-12-27)
+
+A fourth chain, made so that a person's own transactions could be mined: an anvil fork of mainnet (chain id 1) with the pool deployed
+by the unchanged `DeployPoolV2`, and a header relay that follows a private signet (Bitcoin Core 28.1, `-signetchallenge=51`, no peers)
+instead of mainnet. The relay and the gate were deployed by copies of `DeployHeaderRelay` and `DeployBridgeGateGen2` in which only
+constants were changed: signet's proof-of-work limit (the relay's one immutable) and the pinned checkpoint. The gate's creation code
+was the real build's, and its deployed code was byte-identical to fork 3's gate. Those copies are not in this repo. The guests,
+the pins, this tool and `pipeline/` were the same bytes as on fork 3.
+
+- Step A: signet blocks 4,041..4,050 in one step, read from Bitcoin Core by the `bitcoind` source, a batch of one.
+  `attestReflection` 494,688 gas. `crossOut` reverted `LaneStale` before it and passed that check after.
+- A person's wallet (`dapp/pool-v2/wallet.js` and `btc-envelopes.js`, unchanged, called from a Node script) deposited ETH and USDT,
+  then crossed out 10,000,000 units of ETH and 100,000,000 of USDT to its own Bitcoin key (`crossOut`, about 4.89M gas each).
+  Its block-time check (`crossoutMintReasons`) held a mint back until the rule allowed one. Its mints (commit and `0x6F` reveal) were mined in signet block
+  4,108, its burns (commit and `0x2B` reveal) in block 4,109: the ETH note whole, the USDT note with a fee of 1,000,000 units to a
+  third address.
+- `log` read the cross-outs from the node. `relay` wrote step B (blocks 4,051..4,108, 58 blocks in one step, which takes in the
+  cross-outs and reads the mints) and step C (block 4,109, which reads the burns); `mint` wrote the statement for the two burns.
+- One batch of three statements (B, C, the mint): published by a key that is not the deployer's (ten transactions, 66,397,376 gas,
+  the largest 10,386,948). `attestReflection` for B 482,956 gas (the gate's attested cross-out count went from 0 to 3), for C
+  469,704 gas. Then `70-mint.sh`: `bridgeMint` for the two mints, 1,337,715 gas (estimate 1,876,588, limit sent 2,064,246), no fee
+  redirected to the sender. The gate's escrow went to the pool, the third address received its USDT fee, and the wallet's own scan
+  found both new pool notes.
+- Refused, as they should be: `bridgeMint` with the real proof before the batch was published (`HashLegMissing`); before the burns'
+  step was attested (`UnknownBurnRoot`, both with nothing attested and with B attested but not C; `70-mint.sh` printed the name and
+  sent nothing); the same mint sent again (`AlreadyMinted`); step C before step B (`StaleReflectionDigest`). A third burn asked for
+  2,000,000 units from a note of 1,000,000: `mint` refused to write a statement for it, alone and beside the two honest burns, so no
+  proof exists and its units stay in the gate. The wallet does not build such a burn; it was made with `rawDest` for this test.
+- Cost of the small statements on the shared 128-core box, six leg proofs side by side: SP1 leg 393 to 407 s and 33 to 36 GiB each,
+  Ziren guest proof 457 to 841 s and 44 to 46 GiB each, the batch proof of three 379 s, the shrink 1,514 s. The shrink is the fixed
+  cost of a batch whatever it carries.
+
+What it does not show: the signet's blocks are a few kilobytes, so a cross-out mint or a burn inside a full-size block was not
+proved; the two-hour wait of the block-time rule was skipped by stamping six signet blocks two hours ahead, which Bitcoin's rules
+allow; the person's Ethereum transactions were sent from a test key on anvil, and the USDT came from an impersonated holder.
+
+- Still not run: partial and `log` steps on a chain; a publication carried on with `--resume`; a batch of more than three
+  statements; a mint batch of more than two mints; a mint that carries a memo; anything on a live chain.

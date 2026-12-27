@@ -88,14 +88,23 @@ A holder and a redeemer:
 | `GATE_VKEY_PIN` | the `vkey` of `../gate/mainnet-pin.json`, which `../gate/build-mainnet.sh` rebuilds from the program's committed source; `test/DeployTaxisWeGate.t.sol` holds the two together, and a change to the program unsets both until it is built again |
 | `CHECK_VKEY_PIN` | `0x004315559696e42a108e536a05938ea30bfa024a632cfd68f2cbca42a9404b4b`: the key of the file-check program, `../filecheck-guest` |
 
-The script's notes call the draw's values proposals, to be set again on the day of the deploy.
+The pool's deploy holds a gate to the same values (`seatValues`), so a value changed in this script is changed in `contracts/poolv2/script/DeployPoolV2.s.sol` too.
+
+On Ethereum mainnet, from `taxis/sol`, after `forge build` and with `HEADER_RELAY_PIN` set to the landed relay:
+
+```
+TAXIS_DEPLOYER=<deployer> forge script script/DeployTaxisSeatGate.s.sol:DeployTaxisSeatGate --rpc-url <rpc> \
+  --broadcast --account <keystore name> --offline --skip-simulation --gas-estimate-multiplier 105 --slow
+```
+
+From the start of that run until its fourth creation is mined, the deployer's key signs nothing else. The gate is built with the addresses the deployer's next nonces give the draw and the art contract; a transaction of the deployer's own in between takes a nonce, the creation that wanted it is refused, and the gate then names an address with no code for good. Forge does not report that: the script's check of a landed gate (`TAXIS_GATE`) and the pool's `seatValues` do, and the stack is then deployed afresh.
 
 One pin is zero, in `script/DeployTaxisWeGate.s.sol`: the header relay (`HEADER_RELAY_PIN`). The encoder's nine words are pinned there (`wordsPin()`). On every chain but the test chains (`isTestChain`: Sepolia, Holesky, Hoodi, anvil) a zero pin stops the run ("no value is pinned in this script yet for TAXIS_HEADER_RELAY"), and a `TAXIS_*` variable may only repeat a pin: the script deploys to no other chain as it stands. On a test chain each value is its `TAXIS_*` variable, the pin being the default.
 
 The pool (`contracts/poolv2`) takes the class token:
 
-- `script/DeployPoolV2.s.sol` with `POOL_V2_TAXIS_GATE` lists it as asset 5, one satoshi a unit, and lands a `TaxisV2Adapter`. `txbtc(gate)` holds the gate, its draw, NFT, vault and token implementation to the build in `taxis/sol/out`; off a test chain `seatValues(gate, relay)` holds the gate to every value above, over the pool suite's own header relay. It keeps its own copies of the two keys and the words (`GATE_VKEY`, `CHECK_VKEY`, `wordsPin()`) and takes no seat gate off a test chain while one is zero. All three are set. The vault makes the class token at the class's first deposit, so the order is: the gate, one lock issued and put in the vault, the pool.
-- `script/AttachTxbtc.s.sol` (`POOL_V2`, `TAXIS_GATE`, `HEADER_RELAY`) adds the class to a pool deployed with `POOL_V2_NO_TAXIS=true`: the same two checks, the pool's open `register` (an id derived from the token's address, not 5) and the adapter through the CREATE2 factory.
+- `script/DeployPoolV2.s.sol` with `POOL_V2_TAXIS_GATE` lists it as asset 5, one satoshi a unit, and lands a `TaxisV2Adapter`. `txbtc(gate)` holds the gate, its draw, NFT, vault and token implementation to the build in `taxis/sol/out`; off a test chain `seatValues(gate, relay)` holds the gate to every value above, over the pool suite's own header relay. It keeps its own copies of the two keys and the words (`GATE_VKEY`, `CHECK_VKEY`, `wordsPin()`) and takes no seat gate off a test chain while one is zero. All three are set. The vault makes the class token at the class's first deposit, so with this variable the order is: the gate, one lock issued and put in the vault, the pool.
+- `script/AttachTxbtc.s.sol` (`POOL_V2`, `TAXIS_GATE`, `HEADER_RELAY`) adds the class to a pool deployed with `POOL_V2_NO_TAXIS=true`: the same two checks, the pool's open `register` (an id derived from the token's address, not 5) and the adapter through the CREATE2 factory. This is the order on Ethereum mainnet: the pool, then the gate and its first lock, then this script.
 - `src/TaxisV2Adapter.sol`: `shieldIn` shields the class token into a note. `redeemToBitcoin` spends a note of exactly one escrowed NFT's `sats`, unwraps, withdraws that NFT and calls `redeemCommit` with the key the spend's proof binds; it reverts unless `redeemKeyOf[seed]` is then that key.
 
 ## Opening a lock

@@ -59,7 +59,8 @@ library BridgeGen2Pins {
 ///         and holds the landed code and every immutable to this build's (sameCode): gate, verifier, the hash leg, the recovery
 ///         walk. None of these checks sends a cross-out or an attestation: they read the gate and call the verifier's views.
 ///
-///         A rerun after a partial deploy finds what landed and holds it to the same checks.
+///         A rerun after a partial deploy finds what landed and holds it to the same checks, but for the genesis anchor and
+///         digest: a landed gate's are not compared with the environment's (the run says so where it prints them).
 ///
 ///         Before it: the pool suite (DeployPoolV2), the header relay (DeployHeaderRelay) fed past the first difficulty retarget
 ///         above its checkpoint and 24 blocks past the anchor, the batch stack (BridgeGen2Land) and the smoke batch published

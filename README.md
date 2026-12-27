@@ -10,6 +10,7 @@ This repository also holds Starfish, the second version of TacitBlocks, Tacit's 
 Tacit V2 launches as a public production alpha with real funds, observed in the open, on the way to beta; the alpha is under independent review by two teams, JadeWard and ShredSec.
 
 This file is the map: what each folder is, what checks it on chain, how to build and test it, and where its pinned values are.
+[`TESTING.md`](TESTING.md) records the rehearsals run in the open ahead of the alpha: the deployment, a round trip through the bridge, and a full-size txBTC lethe on Sepolia and signet.
 [`SOURCES.md`](SOURCES.md) says which repository and commit every file was taken from.
 
 ## The map
@@ -30,6 +31,7 @@ The pool, the bridge and txBTC are at the paths their own scripts, tests and doc
 | [`AUDIT-SCOPE.md`](AUDIT-SCOPE.md), [`SPEC.md`](SPEC.md) | The scope document of the pool, the bridge and txBTC: every contract, guest program and pin, the deploy path, what is trusted, and what was run. The protocol specification. | | |
 | [`starfish/`](starfish) | Starfish: the chain contract `TacitBlocksV2`, its two block verifiers, the seats contract `TacitSeatsV2`, the boxes, zaps and routers, the block and spend programs, the wallet core, the docs, and JadeWard's review. | `TacitBlocksV2.land`: every block verifier that has not been dropped must accept a block. Two at deployment: `ZirenBlockVerifier` (the hash-based leg) and `SP1BlockVerifier`. | Deployed on Ethereum mainnet: `TacitBlocksV2` at `0x000000000000001a8f86d612db457d7c0252a282`, block 26,645,808, 2026-12-16. |
 | [`tidepool/`](tidepool) | The Tide Pool: the chain contract `TidePool`, its zaps, wrappers and boxes, as deployed. | `TidePool.land`: the deployed block verifiers that check Starfish's blocks check its blocks. | Deployed on Ethereum mainnet: `TidePool` at `0x0000000042f1E6B752c846853c337fA0d767004D`, block 26,692,548, 2026-12-23. |
+| [`TESTING.md`](TESTING.md) | The rehearsals ahead of the alpha, with their receipts' figures. | | |
 | [`whitepaper/`](whitepaper) | The paper. | | |
 
 ## The pool, the bridge and txBTC

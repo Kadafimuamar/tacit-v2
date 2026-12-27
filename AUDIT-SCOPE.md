@@ -122,7 +122,7 @@ TacitBlocksV2 address. The router is periphery: a correct one can be deployed be
    (never more than three hours ahead) only once the tip is near the present, its median time past within six hours of the clock:
    the blocks between the checkpoint and the present add nothing, so whoever feeds the relay has those three hours to bring it to
    the present. The first tip change after the credit has run out starts a quarantine of 7,200 Ethereum blocks (about a day).
-2. txBTC before the pool: `taxis/sol/script/DeployTaxisSeatGate.s.sol` deploys `TaxisSeatDraw`, `TaxisLocks`, `TaxisSeatGate` (which
+2. txBTC, which on mainnet lands after the pool (`AttachTxbtc`, below): `taxis/sol/script/DeployTaxisSeatGate.s.sol` deploys `TaxisSeatDraw`, `TaxisLocks`, `TaxisSeatGate` (which
    makes its NFT lock and vault) and `TaxisArt` from four consecutive nonces of the deployer, in that order (the gate is built with the art
    contract's address, which the nonce gives), as kind 2 and lock version 1; the gate's two makers are the
    draw, at the address the nonce gives, and the account 1 (`TAXIS_MAKERS` is refused). One lock of the gate's class is then minted and put in
@@ -193,7 +193,9 @@ TacitBlocksV2 address. The router is periphery: a correct one can be deployed be
    code (immutables masked) and wiring on a rerun. The development BLS key is accepted only on Sepolia, Holesky, Hoodi and anvil.
    Run it with `--skip-simulation --gas-estimate-multiplier 105`: forge's default 130 % multiplier gives the largest
    zk-stack transaction (S2, about 15.4M gas used) a limit over EIP-7825's 16,777,216 cap (`notes/fast-deploy-smoke.md` has the
-   sweep; `test/runs/fast-deploy-smoke.sh` runs the whole deploy on a local anvil).
+   sweep; `test/runs/fast-deploy-smoke.sh` runs the whole deploy on a local anvil). S2's limit is then the node's estimate plus
+   5 %: 16,393,353 on anvil's estimate of 15,612,718, and over the cap if a node's estimate is above 15,978,300. A node that
+   refuses it is answered by the same line with `--gas-estimate-multiplier 100`, which a rerun takes from S2 on (run on a mainnet fork).
 4. `script/DeployBridgeGate.s.sol`: `GateAncestry` and `BridgeGate`, wired to the pool, the suite's `sp1-verifier` (held to its
    code hash), the pinned relay and mint keys, the header relay and a genesis anchor and digest it recomputes. It runs one pinned
    relay proof and one pinned mint proof through the verifier, and the same with a byte flipped, before deploying. It requires the
@@ -1066,17 +1068,37 @@ Run on this tree (Foundry 1.5.1; solc 0.8.39 for both, via-IR for `taxis/sol`):
   circuit's wasm and a mainnet fork, and is in none of the counts above. The wallet's cross-out (its key rule), the relayer's modes and the
   harness itself changed after that commit, and the harness has not been run since: the run covers `7c1066696`'s wallet and relayer.
 - A run on Foundry 1.11.0 failed six tests, whose fixtures assume the contract addresses Foundry 1.5.1 gives; the audit's numbers are 1.5.1's.
+- Every deploy script in the mainnet order on an anvil fork of Ethereum (chain id 1, block 26,723,498, block gas limit 60,000,000,
+  Foundry 1.5.1) at commit `6c01a9476`, unchanged but for `HEADER_RELAY_PIN`: `DeployHeaderRelay`; 877 real Bitcoin headers (981,001
+  to 981,877) by `advanceTip` in seven calls of up to 144, from a second key; `DeployPoolV2` with `POOL_V2_NO_TAXIS=true`;
+  `BridgeGen2Land`; `PublishStream` for the batch stream and for the pool's; `DeployBridgeGateGen2` (the CreateX landing); and
+  `DeployTaxisSeatGate`. 71 transactions and 325,970,610 gas, no limit over 16,777,216 (anvil does not enforce the cap: each
+  receipt's limit was read). The largest limits were S2's 16,393,353 (15,375,297 used) and the 144-header calls' 16.01 million
+  (about 111,235 gas a header); the next kind is a `PublishStream` step at 11.0 million. A rerun of each script sent nothing. Both
+  `tripDead` calls reverted, as they must on a working curve. `AttachTxbtc`'s `run` refused until the class's first lock is in the
+  vault, and ran over a stand-in lock on a snapshot. One ETH was shielded; no spend, cross-out or attestation was sent there.
+- A round trip through the second-generation bridge, by the operator tool and its pipeline (`tools/bridge-operator`) with the pinned
+  guests, on an anvil fork of Ethereum (chain id 1) whose header relay follows a private signet (Bitcoin Core 28.1). The unchanged
+  wallet (`dapp/pool-v2/wallet.js`, `btc-envelopes.js`) crossed out ETH and USDT (`crossOut`, about 4.89 million gas each), minted the
+  notes on the signet and burned them, the USDT burn with a fee in the token. One batch of three statements (two relay steps and the
+  mint) was proved, published (ten transactions, 66,397,376 gas, the largest 10,386,948) and attested (`attestReflection`, about
+  480,000 gas a step), and `bridgeMint` (1,337,715 gas) returned both to the pool: the gate's escrow, the pool's balances, the fee and
+  the wallet's own scan agree. Refused: `bridgeMint` before its batch was published (`HashLegMissing`), before its burn's step was
+  attested (`UnknownBurnRoot`) and a second time (`AlreadyMinted`); a relay step out of order (`StaleReflectionDigest`); and a burn
+  that asks for more than its note holds, for which the operator writes no statement. The relay and the gate there came from copies
+  of the two scripts with the signet's constants (proof-of-work limit, checkpoint), and the gate's code is this build's. The
+  block-time rule's two hours were passed by signet blocks stamped ahead. `tools/bridge-operator/README.md` has the record.
 
-Not exercised: a mainnet-fork run, the CreateX landing and a public-testnet run of `DeployBridgeGateGen2`; real Bitcoin header or
-transaction data through either bridge generation; a production-size relay or mint batch on Ziren, and a bridge batch of more than the
-two smoke statements; differential fuzzing of the SP1 and Ziren guests, and any run of the pinned builds against each other beyond the
+Not exercised: a public-testnet run of `DeployBridgeGateGen2`; Bitcoin mainnet transactions through either bridge generation
+(mainnet's headers went through the relay in the deploy rehearsal, a private signet's blocks through the round trip); a
+production-size relay or mint batch on Ziren, and a bridge batch of more than three statements; differential fuzzing of the SP1 and Ziren guests, and any run of the pinned builds against each other beyond the
 smoke witnesses (the 34 streams named above ran on the builds before them; no input on which they differ is known); a second
 independent Ziren prover run; Taxis redemption end to end (a redemption over a real burn, proved by the pinned mainnet gate ELF: that
 ELF was built, and neither executed nor proved in the run that built it); the seat script's unset pin (the header relay),
 which stops it on a real chain; a full-size lock listed (one share's file of full size was made, proved and checked off chain, the
 file-check row above: no share of that lock was sent or vouched for on chain), and a
 share made by the Rust crate taken by `shareChecked` (the Solidity tests make their own); `keepNow` on a live chain; a seat-gate lock
-paid, issued and redeemed; `AttachTxbtc`'s `run` on any chain (its test calls `attach`); a slow batch proved for a landing's own
+paid, issued and redeemed; `AttachTxbtc`'s `run` over a real first lock (on the mainnet fork it ran over a stand-in); a slow batch proved for a landing's own
 addresses, or of more than three spends, or streamed and published on any chain (the committed proof of the packet program binds the
 first run's addresses, and `DualModeRealTest` places `DualMode` there); a second build of that program's ELF; a batcher; a spend after
 `fastOff` on a real chain (both hash-only doors are open on chain; the wallet builds the packet alone and no slow spend, and its

@@ -147,6 +147,10 @@ library SlowModePins {
 ///         lot at once, and the transactions behind a refused one stay queued at the node. `--offline` keeps forge from asking
 ///         outside services about the addresses in the run, which on chain id 1 it otherwise does (and a run takes minutes
 ///         longer). A run stopped part way resumes: a rerun (without --resume) finds what landed.
+///         S2's limit is the node's estimate plus 5 %, so it is over the cap if the node's estimate is above 15,978,300
+///         (anvil's is 15,612,718, the least limit that lands it). If a node refuses S2 for its limit, run the same line
+///         again with `--gas-estimate-multiplier 100`: the rerun skips what landed and sends each remaining transaction
+///         at the node's own estimate (run on a mainnet fork: the 22 transactions from S2 on landed).
 ///
 ///         Env, all optional but the deployer: POOL_V2_TAXIS_GATE (the txBTC gate: the seat gate; no default, and a pool without
 ///         txBTC needs POOL_V2_NO_TAXIS=true instead), POOL_V2_TACITBLOCKS (the TacitBlocksV2 the router deposits into; no default.
