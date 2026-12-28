@@ -26,7 +26,7 @@ fn bsgs_finds_every_t_in_range_and_nothing_outside() {
 }
 
 #[test]
-fn bsgs_over_bn254_gt() {
+fn bsgs_over_bls12_381_gt() {
     let mut rng = StdRng::seed_from_u64(6);
     let base = GT::enc(Fr::rand(&mut rng));
     for t in [-3000i64, -1, 0, 17, 2999] {
@@ -59,7 +59,7 @@ fn parallel_search_matches_the_reference() {
 }
 
 #[test]
-fn parallel_search_over_bn254_gt_uses_the_conjugate_class() {
+fn parallel_search_over_bls12_381_gt_uses_the_conjugate_class() {
     use std::sync::atomic::AtomicU64;
     use tacit_taxis::search::bsgs_par;
     let mut rng = StdRng::seed_from_u64(8);

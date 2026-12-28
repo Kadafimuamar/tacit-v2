@@ -18,8 +18,8 @@ precompiles. Nothing drops the BLS proof because the curve is weak: an earlier v
 discrete logarithm of a pinned point (`tripG1`, `tripG2`); those calls only ever removed a requirement and are gone, with their
 points and the hash-to-curve library. `contracts/poolv2/notes/dual-mode.md` says why the pool checks the device's hash-based proof
 on chain where Starfish checks its own inside a block. No contract in V2
-has an owner, an upgrade path or a setter, and no V2 contract uses BN254 (the `taxis` Rust crate holds the earlier lock
-encoding's BN254 code and text beside the BLS12-381 one, for example `ark-bn254` in `taxis/Cargo.toml` and `taxis/examples/bench.rs`; none of it runs on chain).
+has an owner, an upgrade path or a setter, and no V2 contract uses BN254. The `taxis` crate has no BN254 code either: locks, their
+files and the proof that opens them are on BLS12-381.
 
 ## Building
 

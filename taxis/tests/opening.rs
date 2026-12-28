@@ -62,7 +62,7 @@ fn mock_pairing_decrypts_and_matches_the_algebra() {
 }
 
 #[test]
-fn real_bn254_pairings_decrypt() {
+fn real_pairings_decrypt() {
     let mut rng = StdRng::seed_from_u64(3);
     let (s, w) = planted(&mut rng, 5, 2);
     let q = Qap::setup(&s);
@@ -70,7 +70,7 @@ fn real_bn254_pairings_decrypt() {
     let c = Coins::sample(&mut rng, &q, g);
     let msg: [u8; 32] = rng.gen();
     let ct: Ciphertext<Fr, Bls12> = encrypt(&q, g, &c, msg);
-    let (m, _) = decrypt(&q, &ct, &w).expect("a witness decrypts over BN254");
+    let (m, _) = decrypt(&q, &ct, &w).expect("a witness decrypts over BLS12-381");
     assert_eq!(m, msg);
     let w2 = non_witnesses(&s, &w).into_iter().next().unwrap();
     assert!(decrypt(&q, &ct, &w2).is_none());
@@ -108,7 +108,7 @@ fn coset_qap_criterion_with_sums_of_products() {
 }
 
 #[test]
-fn coset_layer_decrypts_mock_and_bn254() {
+fn coset_layer_decrypts_mock_and_bls12_381() {
     let mut rng = StdRng::seed_from_u64(5);
     for round in 0..4 {
         let (s, w) = planted_sums(&mut rng, 6 + round, 2 + round, 7);
@@ -125,5 +125,5 @@ fn coset_layer_decrypts_mock_and_bn254() {
     let c = Coins::sample(&mut rng, &q, 64);
     let msg: [u8; 32] = rng.gen();
     let ct: Ciphertext<Fr, Bls12> = encrypt(&q, 64, &c, msg);
-    assert_eq!(decrypt(&q, &ct, &w).expect("over BN254").0, msg);
+    assert_eq!(decrypt(&q, &ct, &w).expect("over BLS12-381").0, msg);
 }

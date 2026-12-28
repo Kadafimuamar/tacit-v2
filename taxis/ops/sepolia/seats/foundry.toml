@@ -1,0 +1,16 @@
+# The seats contract is built here with the settings of contracts/starfish/foundry.toml on origin/main (solc 0.8.39, prague,
+# via-IR, 200 runs, no metadata), so its runtime code can be compared with the one on Ethereum mainnet. Its source is not
+# kept in this folder: `fetch-seats-source.sh` copies it from origin/main into `live/`.
+[profile.default]
+src = "src"
+out = "out"
+cache_path = "cache"
+libs = []
+solc = "0.8.39"
+evm_version = "prague"
+optimizer = true
+via_ir = true
+optimizer_runs = 200
+bytecode_hash = "none"
+cbor_metadata = false
+remappings = ["solady/=live/solady/src/"]

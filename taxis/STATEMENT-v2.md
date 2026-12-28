@@ -1,7 +1,7 @@
 # Taxis statement v2: the BLS12-381 key
 
-Version 1 (`ceremony-phase2/STATEMENT.md`) fixes what a lock encrypts to under the BN254 ceremony's Groth16 key. BN254 is
-not trusted, so version 2 puts both the lock group and the Groth16 statement on BLS12-381. Version 2 is version 1 with the
+Version 1 (`ceremony-phase2/STATEMENT.md`) fixes what a lock encrypts to under an earlier ceremony's Groth16 key on BN254.
+Version 2 puts both the lock group and the Groth16 statement on BLS12-381, for its wider margin. Version 2 is version 1 with the
 changes below; everything not named here (the five public inputs and their order, the kinds, the gate program's role, the
 decryptor stack to pin) is as in version 1.
 

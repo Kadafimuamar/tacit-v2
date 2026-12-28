@@ -1,0 +1,24 @@
+[package]
+name = "pool-s-gpu-host"
+version = "0.1.0"
+edition = "2021"
+description = "pool-s-bls-host with the SP1 proof made on a GPU: compressed proof by sp1-gpu-server, then the port's shrink, wrap and BLS12-381 Groth16 on the CPU"
+publish = false
+
+[workspace]
+
+# The same checkout as contracts/sp1/pool-s/bls-host: our BLS12-381 port of SP1 v6.2.4 (z0r0z/sp1, branch bls12-port, commit
+# b3baaf10), cloned beside this repo, every crate by path. Start this crate's Cargo.lock from the port's own, as bls-host does.
+[dependencies]
+sp1-sdk = { path = "../../../../../sp1/crates/sdk", features = ["blocking", "native-gnark", "cuda"] }
+sp1-prover = { path = "../../../../../sp1/crates/prover" }
+sp1-hypercube = { path = "../../../../../sp1/crates/hypercube" }
+sp1-primitives = { path = "../../../../../sp1/crates/primitives" }
+sp1-recursion-circuit = { path = "../../../../../sp1/crates/recursion/circuit" }
+sp1-recursion-executor = { path = "../../../../../sp1/crates/recursion/executor" }
+sp1-recursion-gnark-ffi = { path = "../../../../../sp1/crates/recursion/gnark-ffi", features = ["native"] }
+slop-algebra = { path = "../../../../../sp1/slop/crates/algebra" }
+slop-bls12-381 = { path = "../../../../../sp1/slop/crates/bls12-381" }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+sha2 = "0.10"
+serde_json = "1"

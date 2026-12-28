@@ -1,0 +1,12 @@
+# built or fetched, never committed
+seats/src/TacitSeatsV2.sol
+seats/src/TacitBlocksV2.sol
+seats/src/TacitV2Hasher.sol
+seats/live/
+seats/out/
+seats/cache/
+relay/out/
+relay/cache/
+relay/broadcast/
+seats/broadcast/
+*.key

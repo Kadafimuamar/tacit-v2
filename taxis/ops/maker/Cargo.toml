@@ -1,0 +1,21 @@
+[package]
+name = "taxis-ops-maker"
+version = "0.1.0"
+edition = "2021"
+description = "Commands a maker of a seat-gate lock runs: a thin shell over tacit_taxis::checked and tacit_taxis::lock"
+publish = false
+
+# its own workspace: nothing here is part of the library, the tool or a pinned program
+[workspace]
+
+[dependencies]
+# the library as it is in this tree; `parallel` is its multi-threaded build, needed at a lock's real size
+tacit-taxis = { path = "../..", features = ["parallel"] }
+ark-bls12-381 = "0.5"
+ark-ff = "0.5"
+k256 = { version = "0.13", default-features = false, features = ["arithmetic", "schnorr", "std"] }
+num-bigint = "0.4"
+rand = "0.8"
+
+[profile.release]
+debug = false

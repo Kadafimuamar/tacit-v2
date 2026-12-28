@@ -1,4 +1,4 @@
-//! Cost per group operation on BN254 (one thread), and an end-to-end grid run, to extrapolate full-parameter Enc.
+//! Cost per group operation on BLS12-381 (one thread), and an end-to-end grid run, to extrapolate full-parameter Enc.
 //! cargo run --release --offline --example bench
 use ark_ff::{One, UniformRand, Zero};
 use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -61,7 +61,7 @@ fn main() {
     let dec_msm = (351_001f64 + 315_392f64) * 11.0 * msm1 + (192.0 * 36.0 * 22.0) * msm2;
     println!("Dec MSMs: about {:.0} s one thread (the BSGS search is separate: ~2^29.4 steps)", dec_msm);
 
-    println!("-- end-to-end grid over BN254 (n 16, K1 4, K2 2)");
+    println!("-- end-to-end grid over BLS12-381 (n 16, K1 4, K2 2)");
     for nvars in [31usize, 63] {
         let (n, k1, k2) = (16usize, 4usize, 2usize);
         let ext = Ext::new(n, Fr::from(5u64));

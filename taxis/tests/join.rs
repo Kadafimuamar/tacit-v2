@@ -1,4 +1,4 @@
-//! the encoder joined to the encryptor: lock a message to an equation over the BN254 base field and open it with the
+//! the encoder joined to the encryptor: lock a message to an equation over the BLS12-381 base field and open it with the
 //! values that satisfy it (toy parameters)
 use ark_bls12_381::{Fq, Fr};
 use ark_ff::{BigInteger, Field, PrimeField};

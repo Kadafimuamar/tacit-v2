@@ -66,7 +66,7 @@ fn grid_decrypts_with_the_mock_pairing() {
 }
 
 #[test]
-fn grid_decrypts_over_bn254() {
+fn grid_decrypts_over_bls12_381() {
     let mut rng = StdRng::seed_from_u64(92);
     let (n, k1, k2) = (4usize, 1usize, 2usize);
     let ext = Ext::new(n, Fr::from(5u64));
@@ -77,7 +77,7 @@ fn grid_decrypts_over_bn254() {
     let c = sample(&mut rng, &q, &ext, &grid, 64);
     let msg: [u8; 32] = rng.gen();
     let ct: Ciphertext<Fr, Bls12> = encrypt(&q, &ext, &grid, &phi, 64, &c, msg);
-    assert_eq!(decrypt(&q, &ext, &grid, &phi, &ct, &w).expect("over BN254").0, msg);
+    assert_eq!(decrypt(&q, &ext, &grid, &phi, &ct, &w).expect("over BLS12-381").0, msg);
 }
 
 /// chunked powers (Section 5.2): J quotient chunks and J' remainder chunks decrypt the same, with fewer published powers
@@ -120,8 +120,8 @@ fn centered_sampler_and_center() {
     }
 }
 
-/// Table 4's extension field: T^4608 - 5 is irreducible over BN254's scalar field (5 is neither a square nor a cube, and
-/// not in -4 F_q^4), and a reducible choice is refused.
+/// Table 4's extension field: T^n - c0 (`TABLE4.n`, `EXT_C0`) is irreducible over BLS12-381's scalar field, and a
+/// reducible choice is refused.
 #[test]
 fn table4_extension_is_a_field() {
     use ark_bls12_381::Fr;

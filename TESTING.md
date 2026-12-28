@@ -72,9 +72,9 @@ The gate and the operator refused what they must:
 
 A mint on Bitcoin counts once Bitcoin's median block time is two hours past the cross-out. The signet's blocks were stamped ahead to pass that wait.
 
-## 3. txBTC, one full-size lethe
+## 3. txBTC, a lethe from request to redemption
 
-One lethe of full size is being made, paid, issued and redeemed on public test networks: the contracts on Sepolia, the coin on Bitcoin signet.
+A lethe is made, paid, issued and redeemed on public test networks: the contracts on Sepolia, the coin on Bitcoin signet.
 Sepolia already runs the fork after mainnet's, so this run also shows the contracts under the next fork's rules.
 
 | Contract | Sepolia address |
@@ -90,6 +90,8 @@ Sepolia already runs the fork after mainnet's, so this run also shows the contra
 The stack was deployed by the repository's own script, `DeployTaxisSeatGate`.
 The values that differ from mainnet's are the test ones: the signet relay and genesis, a test token for TAC, a seats contract with shorter epochs, shorter waits, and the gate program built for Sepolia's light client.
 
+### 3a. A full-size lethe
+
 | Step | State | Transaction or figure |
 |---|---|---|
 | Deploy the header relay and feed it signet headers | done | `0xda21278b4b89992041d1ae0ba3772f3b33a741866d496a74daaaa771aef401ae` |
@@ -99,12 +101,23 @@ The values that differ from mainnet's are the test ones: the signet relay and ge
 | Record the epoch's randomness | done | `0xef37f6f906b8be0284a0e96ec52968674f277465879fe8c0bd2ecf12b093b746` |
 | Draw the makers | done | `0x39dad0d41ac0e92bfc3cd8cd5c805a30ff652f41f7edb2edf934c427a2ab5a7a`, 2,093,873 gas |
 | Each maker makes its share's file | done | 31,440,932,032 bytes each; 1 h 47 min for one file on a 128-core machine |
-| Each maker proves its file | running | |
-| Each maker checks the other's file and vouches | next | |
-| The lethe is listed, reserved and paid on signet | next | |
-| The lethe's NFT is issued and wrapped into txBTC | next | |
-| txBTC is unwrapped, the NFT burned, the gate program proved | next | |
-| The shares are opened and the coin is spent on signet | next | |
+| Each maker proves its file | done | 1 h 20 min each, two at once on a 128-core machine |
+| Each maker posts its share inside the draw's window | lapsed | the window is 3,600 blocks; the shares came after it and the draw refused them |
+
+The draw gives the makers 3,600 blocks to post their shares and refuses a share after that, so a lethe that is not ready in time never takes a deposit.
+This lethe lapsed at that step.
+
+### 3b. The same path through redemption
+
+A second lethe runs the same steps on the real statement with smaller file parameters, driven by one script from the request to the spend on signet.
+
+| Step | State |
+|---|---|
+| Request, draw, files, share proofs, shares and vouches | running |
+| The lethe is listed, reserved and paid on signet | next |
+| The lethe's NFT is issued and wrapped into txBTC | next |
+| txBTC is unwrapped, the NFT burned, the gate program proved | next |
+| The shares are opened and the coin is spent on signet | next |
 
 - Sepolia's block headers carry two fields that mainnet's do not yet. The draw contract read the epoch's randomness from such a header as it is.
 - Sepolia prices new contract state as the next fork does: the gate's creation used 62,820,774 gas there, against 9,077,830 on the mainnet fork of run 1.

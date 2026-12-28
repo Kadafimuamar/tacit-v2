@@ -1,0 +1,18 @@
+# The header relay is built here from contracts/poolv2/src/BitcoinHeaderRelay.sol with the settings of
+# contracts/poolv2/foundry.toml (solc 0.8.39, prague, 200 runs, no via-IR, no metadata): the same code the pool suite
+# builds, constructed with another network's proof-of-work limit.
+[profile.default]
+src = "script"
+script = "script"
+out = "out"
+cache_path = "cache"
+libs = []
+solc = "0.8.39"
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 200
+bytecode_hash = "none"
+cbor_metadata = false
+remappings = ["poolv2/=../../../../contracts/poolv2/src/"]
+allow_paths = ["../../../../contracts/poolv2/src"]
+fs_permissions = [{ access = "read", path = "./out" }]

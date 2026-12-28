@@ -2,7 +2,10 @@
 #
 #   REPO        the repo root (default: three folders above this file)
 #   THREADS     RAYON_NUM_THREADS / GOMAXPROCS for the provers (default: the provers' own default, every core)
-#   SP1_HOST    the built contracts/sp1/pool-s/bls-host binary (pool-s-bls-host)
+#               The Ziren prover also reads SHARD_BATCH_SIZE and RECORDS_AND_TRACES_CHANNEL_CAPACITY from the environment: they
+#               set how many shards it holds at once, and with that its memory (README, "Ziren guest proofs side by side")
+#   SP1_HOST    the built contracts/sp1/pool-s/bls-host binary (pool-s-bls-host), or pipeline/sp1-gpu-host's (pool-s-gpu-host):
+#               the same arguments and files, the SP1 proof made on a GPU
 #   SP1_EXPORT  the port's gnark export tool (crates/recursion/gnark-ffi/go/export, `go build -o export ./export`)
 #   ZIREN_BIN   a folder holding exec_dump, prove_dump, zk_shrink, batch_stdin and vk_print (tools/bridge-gen2/build-prove.sh,
 #               build-vkprint.sh, batch_stdin.rs), built from the pinned Ziren tree

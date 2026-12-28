@@ -47,7 +47,7 @@ fn exhaustive_toy_modulus() {
 }
 
 #[test]
-fn bn254_base_field_multiplications() {
+fn base_field_multiplications() {
     let mut r = StdRng::seed_from_u64(1);
     for limb in [4usize, 8] {
         let mut b = Builder::<Fr>::new(p(), limb);

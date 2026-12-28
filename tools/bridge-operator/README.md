@@ -299,7 +299,7 @@ A statement is `step-NNNN` (a relay step) or `mint`.
 | Variable | What it names |
 |---|---|
 | `REPO` | The repo root (default: three folders above `pipeline/`). The pins are read from it. |
-| `SP1_HOST` | The built `contracts/sp1/pool-s/bls-host` binary (`pool-s-bls-host`), built against the SP1 port its `Cargo.toml` names. |
+| `SP1_HOST` | The built `contracts/sp1/pool-s/bls-host` binary (`pool-s-bls-host`), built against the SP1 port its `Cargo.toml` names. Or `pool-s-gpu-host` (`pipeline/sp1-gpu-host/`): the same arguments, with the SP1 proof made on a GPU (below). |
 | `SP1_EXPORT` | The port's gnark `export` tool (`crates/recursion/gnark-ffi/go`, `go build -o export ./export`). |
 | `SP1_CIRCUIT_MODE=dev`, `$HOME/.sp1/circuits/<prefix>-groth16-dev/` | The wrap ceremony's `groth16_pk.bin`, `groth16_circuit.bin`, `groth16_vk.bin`, as `contracts/sp1/pool-s/bls-host/prove.sh` places them. |
 | `ZIREN_BIN` | A folder with `exec_dump`, `prove_dump`, `zk_shrink`, `batch_stdin`, `vk_print` (`tools/bridge-gen2/build-prove.sh`, `build-vkprint.sh`, `batch_stdin.rs`), built from the pinned Ziren tree. |
@@ -310,6 +310,121 @@ A statement is `step-NNNN` (a relay step) or `mint`.
 | `FROM` | For `08`: the address that will send. |
 
 `forge` (with `contracts/poolv2` built), `cast` and `python3` must be on `PATH` for the on-chain scripts.
+
+### What a day of blocks costs
+
+Measured on one 128-core machine with 251 GiB, shared with other jobs (2026-12-27). A full-size Bitcoin block is one relay step and
+one proof in each leg.
+
+| Stage | Wall time | CPU | Peak memory |
+|---|---|---|---|
+| SP1 leg (proof and BLS12-381 wrap), one block | 18 to 22 minutes | 14 to 18 core-hours | 100 to 108 GiB |
+| Ziren guest proof, one block | 29 to 46 minutes | 14 to 22 core-hours | 136 to 155 GiB |
+| Batch proof, one to three statements | 5 to 10 minutes | about 3 core-hours | 42 to 44 GiB |
+| Shrink proof, once a batch | 18 to 25 minutes | 32 to 50 core-hours | 9 GiB |
+
+- A day is 144 blocks: 4,000 to 5,900 core-hours, which is 170 to 245 cores busy around the clock. Memory sets the number of
+  machines: two SP1 legs fit side by side in 251 GiB, one Ziren guest proof does. On machines of that size two keep up with the SP1
+  leg and three to five with the Ziren leg.
+- Prove each block's two legs as blocks arrive, then make one batch for the day: one batch proof, one shrink proof, one publication
+  (ten transactions, 66.4M gas), then one `attestReflection` a step (about 0.5M gas each, 72M for 144).
+- The lane stays open while a step lands within `MAX_LANE_STALE` (14,400 Ethereum blocks, about two days) of the one before.
+- A mint statement costs about 3 core-hours a leg. It can be proved before the steps it depends on are attested and rides in the
+  same batch.
+- Not measured: a batch of more than three statements (the day's batch proof is extrapolated from one to three), a full-size step
+  of more than one block, and any of it on a machine with nothing else running.
+- With the SP1 leg on a GPU and the Ziren provers side by side (the next two sections), one small GPU machine and two machines
+  of that size keep up.
+
+### The SP1 leg on a GPU
+
+`pipeline/sp1-gpu-host/` builds `pool-s-gpu-host`: `pool-s-bls-host` with the long part on a GPU. It takes the same arguments and
+writes the same files and log lines, so `10-sp1-leg.sh` runs unchanged with `SP1_HOST` set to it and makes every check it makes
+for the CPU host. Its `groth16` mode has three stages, each timed on a `STAGE` line of `prove.log`:
+
+1. On the GPU: the compressed SP1 proof. The port's SDK (feature `cuda`) starts `$HOME/.sp1/bin/sp1-gpu-server`, the prebuilt
+   server of upstream SP1 v6.2.4, and sends it the program and the stream. The host stops unless the SDK verifies the proof that
+   comes back.
+2. On the CPU: shrink and wrap, by the port's own node. The wrap is the port's (BLS12-381 outer field), so the server is asked for
+   the compressed proof and for nothing after it.
+3. On the CPU: the Groth16 proof with the ceremony's key, verified by gnark and then by the SDK.
+
+What it needs beyond what `bls-host` needs:
+
+- An NVIDIA GPU with 24 GB, and `libcudart.so.12` (the CUDA 12 runtime) on the loader path of the server.
+- The server binary. The SDK downloads it when `$HOME/.sp1/bin/sp1-gpu-server` is missing, from
+  `https://github.com/succinctlabs/sp1/releases/download/v6.2.4/sp1_gpu_server_v6.2.4_x86_64.tar.gz`
+  (sha256 `12a86aee51dcb41c41c6f238d75b0053455f3939502458faf84a07fe8b2d214d`; the binary inside:
+  `0af3ff9ab13e3332533fd1619ae4cdde98dc44d775e84f67bbdf7d9d92ebbde7`). Check the file against these before a first run.
+- Build it as `bls-host` is built: the port checkout beside this repo, `Cargo.lock` started from the port's, `cargo build --release`
+  in `pipeline/sp1-gpu-host/`, Go on `PATH` for the gnark library.
+
+Measured on 2026-12-27 with block 981,795 (1,751,964 bytes, 111,798,613 cycles) on one RTX A5000, the relay ELF `0ddbaec8…9bff`.
+The second column is the same command held to 21 logical CPUs with `taskset`, the size of a small one-GPU machine.
+
+| | 128 logical CPUs | 21 logical CPUs | CPU host, same block |
+|---|---|---|---|
+| `10-sp1-leg.sh`, whole script | 215 s | 470 s | |
+| Prove command, wall | 179.6 s | 408.4 s | 1,234.2 s |
+| Prove command, CPU | 2.25 core-hours | 1.66 core-hours | 14.9 core-hours |
+| Compressed proof on the GPU | 52.7 s | 53.5 s | |
+| Shrink and wrap on the CPU | 73.7 s | 261.7 s | |
+| Groth16 on the CPU | 22.3 s | 51.0 s | |
+| GPU memory, peak | 18,263 MiB | 18,295 MiB | |
+| Server and host processes together, peak | 40.7 GiB | 36.5 GiB | 99.7 GiB |
+
+- The proof has the form the CPU host's has, 512 bytes; the bytes differ, as two Groth16 proofs of one statement do. The
+  `BridgeSP1Verifier` deployed on the fork where that step had landed accepted it (`verifyProof`, by `eth_call`), and so did
+  `BridgeDualVerifier.verifyProof` with the landed branch in front of it. One changed byte in the proof or in the public values
+  gave `InvalidProof`.
+- The GPU works 53 s a block. The rest is CPU work, so the machine is sized by its CPUs: with 21 of them a full block takes 470 s,
+  which is 18.8 hours for 144 blocks. One such machine keeps up with the SP1 leg.
+
+### Ziren guest proofs side by side
+
+The pinned Ziren tree has no GPU prover. The GPU servers that are published (`ghcr.io/projectzkm/ziren-gpu`) are built from upstream
+Ziren, whose Poseidon2 has 20 partial rounds; the pinned tree has 30 (`crates/primitives/src/lib.rs`, `POSEIDON2_ROUNDS_P`), so a
+published server's keys and proofs are not the pinned tree's. The guest proof, the batch proof and the shrink run on CPUs.
+
+One prover alone does not use a large machine: it keeps about 44 of 128 CPUs busy and holds 144 GiB. Two settings, read from the
+environment by `prove_dump` (`20-ziren-guest.sh` passes them through), set how many shards it holds at once and with that its
+memory: `SHARD_BATCH_SIZE` (the shards of one batch; 4 by default on a machine of 81 GB or more) and
+`RECORDS_AND_TRACES_CHANNEL_CAPACITY` (the records and traces queued for the prover; 8 by default). With them lowered, several
+provers share a machine, each held to its own CPUs:
+
+```
+SHARD_BATCH_SIZE=2 RECORDS_AND_TRACES_CHANNEL_CAPACITY=1 THREADS=42 \
+  taskset -c 0-20,64-84 pipeline/20-ziren-guest.sh <step dir> <statement> <work dir>
+```
+
+One such command for each prover, with its own CPU list (the two threads of a core in the same list) and its own work directory.
+
+Measured on 2026-12-28 with block 981,795 (82,633,915 cycles), three provers at once on one machine of 128 logical CPUs and
+251 GiB, one setting each (`prove.log.stage` of each work directory):
+
+| `SHARD_BATCH_SIZE` / `RECORDS_AND_TRACES_CHANNEL_CAPACITY` | CPUs | Wall | CPU | Peak memory |
+|---|---|---|---|---|
+| 1 / 1 | 42 | 3,306 s | 16.3 core-hours | 71.4 GiB |
+| 2 / 1 | 42 | 2,801 s | 16.1 core-hours | 88.9 GiB |
+| 2 / 2 | 44 | 2,737 s | 16.2 core-hours | 91.6 GiB |
+| defaults, one prover alone on the machine (2026-12-27) | 128 | 1,763 s | 21.7 core-hours | 143.7 GiB |
+
+- Every proof ended `COMPRESS_OK` under `VERIFY_VK=true` with the pinned program key, with the same 30 shards and 311,701 bytes as
+  the proof made with the defaults.
+- The three together held 190.9 GiB at their peak. Three provers at `2 / 1` or `2 / 2` can reach 267 to 275 GiB; two of them and
+  one at `1 / 1` fit 251 GiB, as run; three at `1 / 1` reach 214 GiB.
+- With each third of the machine starting its next proof when one ends, the machine makes 87 proofs a day, against 48 for one
+  prover alone (whole script, executor included, in both figures).
+- Each prover kept 18 to 21 of its 42 to 44 CPUs busy on average. More provers on fewer CPUs each were not measured: they need
+  more memory than this machine has (71 GiB a prover at the lowest setting).
+
+A day of 144 full blocks with these two changes:
+
+- SP1 leg: one machine with a 24 GB GPU and 21 CPUs. The two processes held 36.5 GiB.
+- Ziren leg: two machines of 128 CPUs and 251 GiB, three provers each (174 proofs a day). The spare covers the day's batch proof and
+  shrink, which stay on the CPU with the figures above.
+- Not measured: a rented 21-CPU machine (the 21-CPU column is the large machine held to 21 CPUs); the SP1 wrap and Ziren provers
+  sharing one machine; any block other than 981,795 for these two sections.
 
 ### One relay step
 

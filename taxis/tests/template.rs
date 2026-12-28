@@ -80,7 +80,7 @@ fn example_2_3_cheat() {
     }
 }
 
-// ── random systems with a planted witness, over the BN254 scalar field ──
+// ── random systems with a planted witness, over the BLS12-381 scalar field ──
 type Fr = ark_bls12_381::Fr;
 type Gr = Mock<Fr>;
 
