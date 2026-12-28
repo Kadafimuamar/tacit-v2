@@ -8,6 +8,10 @@
 seed=${1:?the seed of the lock}; out=${2:?the directory with checked.bin and proof.bin}; uri=${3:?where the three files are published}
 [ "$(wc -c <"$out/checked.bin")" = 1041 ] || die "checked.bin is not 1041 bytes"
 [ ! -e "$out/job.bin" ] || die "job.bin is still there: make the proof first (maker-prove.sh deletes it)"
+if [ -f "$out/seed.path" ]; then
+  rseed=$(cat "$out/seed.path")
+  [ ! -e "$rseed" ] || die "the seed file $rseed is still there: delete it and remove it from any backup before the share is sent (with share.lock it opens this share)"
+fi
 [ -f "$out/proof.bin" ] || die "$out/proof.bin is not there: maker-prove.sh writes it (a proof.json is another kind of proof: it does not hide the share's scalar, and no checker takes it)"
 [ "$(wc -c <"$out/proof.bin")" = 512 ] || die "proof.bin is not 512 bytes"
 checked=$(hexfile "$out/checked.bin"); proofHash=$(sha256sum "$out/proof.bin" | cut -c1-64)

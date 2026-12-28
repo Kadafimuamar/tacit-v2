@@ -898,7 +898,9 @@ contract TaxisWeGate is TaxisGate {
     /// lock's seed (`redeemKeyOf`, once).
     /// What this gives up is the check that a mistyped key reverts: a key that is not the hash of any secret the owner
     /// holds leaves the lock unopenable, and it cannot be undone. A wallet derives the key from its own secret, shows it
-    /// before it sends, and it is sent once.
+    /// before it sends, and it is sent once. The key is never the secret itself and never a public key: a caller that
+    /// is not the wallet computes the hash above from `gateValues(seed)` and its secret (`taxis/ops/redeem-commit.sh`
+    /// does), and keeps the secret, which is what opens the lock.
     function redeemCommit(uint256 id, uint64 expiry, bytes32 key) public {
         if (KIND != KIND_BURN_VERSIONED) revert WrongKind();
         address owner = lock.ownerOf(id);

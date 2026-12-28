@@ -3,7 +3,10 @@
 # under the ceremony's sealed key). Machine and time: see the README ("What a maker's machine needs").
 #   maker-prove.sh <out dir> <taxis-filecheck ELF>
 # Runs `taxis-filecheck-prove prove` on <out dir>/job.bin, writes <out dir>/proof.bin, checks that the program's key is
-# the draw's CHECK_VKEY, then deletes job.bin (it holds the share's scalar). Needs the ceremony's three circuit files
+# the draw's CHECK_VKEY, then deletes job.bin (it holds the share's scalar and its seed). The prover's temporary files
+# (the proofs underneath proof.bin do not hide the scalar) go to a private folder that is removed however the run
+# ends: <out dir>/.prover-tmp, or PROVER_TMPDIR (a memory-backed disk is best). If the proof fails job.bin is KEPT for
+# another try, since the seed file is gone: delete it yourself if you give up. Needs the ceremony's three circuit files
 # (groth16_circuit.bin, groth16_pk.bin, groth16_vk.bin) in SP1_CIRCUIT_DIR, by default
 # $HOME/.sp1/circuits/8023db1a697598a2-groth16-dev: with that folder missing the prover would build a key of its own,
 # so this script stops first. Never give out any other file the prover writes: only proof.bin hides the share's scalar.
@@ -18,6 +21,10 @@ want=$(word "$DRAW" "CHECK_VKEY()(bytes32)")
 # and no message, at a minute that differs from run to run (README, "What a maker's machine needs"). It is address
 # space, not memory. A larger value already set is kept.
 [ "${RUST_MIN_STACK:-0}" -ge 268435456 ] 2>/dev/null || export RUST_MIN_STACK=268435456
+tmp=${PROVER_TMPDIR:-$out/.prover-tmp}/job.$$
+(umask 077; mkdir -p "$tmp")
+trap 'rm -rf "$tmp"' EXIT
+export TMPDIR="$tmp"
 SP1_CIRCUIT_MODE=dev "$PROVE_TOOL" prove "$elf" "$out/job.bin" "$out/proof.bin" | tee "$out/prove.out"
 got=$(awk '/^VKEY/{print $2}' "$out/prove.out")
 [ "$got" = "$want" ] || die "the proof is of a program whose key is $got; the draw pins $want. Do not send this share"

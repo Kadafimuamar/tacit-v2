@@ -365,7 +365,12 @@ contract BridgeGate {
     ///         is set (`noteAnchor` saw the relay without the lane's last attested block). Every asset the pool lists
     ///         crosses; the pool's own `UnknownAsset` refuses one it does not list. There is no way back: escrow leaves
     ///         only through `bridgeMint`. Nothing on chain can check that `destCommitment` is the note leaf the relay
-    ///         guest requires of the cross-out mint, so a wallet checks it before it proves. An exit into a lane that has
+    ///         guest requires of the cross-out mint, so a wallet checks it before it proves. It is the leaf of a Bitcoin
+    ///         note of this gate's bridge id for the asset, of exactly `exit` units, homed to an x-only key that is a point
+    ///         of the curve and that the receiver signs with as it is, with no Taproot tweak (`crossoutDest` and
+    ///         `crossoutKeyHeld` in `dapp/pool-v2/btc-envelopes.js` build and check it). A caller that makes it any other
+    ///         way (other units, 32 bytes that are no point, an address's tweaked key it does not sign with) has a
+    ///         cross-out that can never be minted, and its exit stays in escrow for good. An exit into a lane that has
     ///         halted stays in escrow, and the gate refuses a dead lane only from the first `noteAnchor` after the relay
     ///         left the lane's block, so a wallet also checks that the relay still holds `lastReflectionBlockHash`.
     function crossOut(ShieldedPoolV2.Transaction calldata t) external locked returns (bytes32 claimId) {

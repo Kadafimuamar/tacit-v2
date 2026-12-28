@@ -57,7 +57,10 @@ contract ZirenBlockVerifier is IBlockVerifier {
 
     /// @dev Whether no DELEGATECALL, CALLCODE or SELFDESTRUCT in `code` can run. The code is read as the EVM reads it, instruction by
     ///      instruction from the start, a PUSH's data being no instruction; after a STOP, JUMP, RETURN, REVERT or INVALID nothing runs
-    ///      until the next JUMPDEST (no jump lands anywhere else), so data placed there is not read as code.
+    ///      until the next JUMPDEST (no jump lands anywhere else), so data placed there is not read as code. PUSH1 to PUSH32
+    ///      are the only instructions followed by data in the code this is run over (the stream entry as compiled for this
+    ///      deployment). Code compiled for a fork that has other such instructions (EIP-8024's DUPN, SWAPN and EXCHANGE)
+    ///      would need their data skipped too: this scan is not for such code.
     function _runsOnlyItself(bytes memory code) internal pure returns (bool ok) {
         assembly ("memory-safe") {
             ok := 1

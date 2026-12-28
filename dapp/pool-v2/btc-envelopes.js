@@ -130,10 +130,13 @@ export const bip340Verify = (sig, msg, xonly) => verifySchnorr(sig, msg, xonly);
 
 // ── note identity ──
 
-/** The gate's CHAIN_BINDING: keccak(uint256 chainId ‖ address gate), `gate_scan::gate_chain_binding`. */
+/** The gate's CHAIN_BINDING: keccak(uint256 chainId ‖ address gate), `gate_scan::gate_chain_binding`. The chain id is a non-zero
+ * 64-bit value, as in `gateBridgeId`: a larger one would be cut to its low 64 bits here and bind another chain. */
 export function gateChainBinding(chainId, gateAddress) {
+  const c = BigInt(chainId);
+  if (c <= 0n || c >= 1n << 64n) fail('a chain id is a non-zero 64-bit value');
   const w = new Uint8Array(32);
-  new DataView(w.buffer).setBigUint64(24, BigInt(chainId));
+  new DataView(w.buffer).setBigUint64(24, c);
   return keccak(w, bytes(gateAddress, 20, 'gate address'));
 }
 /** A note's commitment (33-byte compressed) as affine (Cx, Cy). */
@@ -632,7 +635,14 @@ export function prepareBurn({ chainBinding, burns, carrierPriv, internalKey = TA
 }
 
 /** The burn reveal: vin 0..k-1 the carriers (commit outputs, `commitOutpoints` in plan order), vin k..2k-1 the notes, then own
- * funding inputs. Every input signs SIGHASH_DEFAULT (or SIGHASH_ALL); the outputs are the caller's. */
+ * funding inputs. Every input signs SIGHASH_DEFAULT (or SIGHASH_ALL); the outputs are the caller's.
+ * The order is part of the burn. The relay tries each envelope, in input order, against every spent note it names that has no
+ * burn yet, and stops for the whole transaction after MAX_BURN_NOTES signature checks (`relayBurns`). Notes of one nullifier (equal
+ * amounts crossed out to one key) are told apart by that check alone: with carriers and notes in one order every envelope passes on
+ * its first try, and in another order the checks run out (six such notes in reverse order record three burns; the other three are
+ * retired with nothing recorded, and nothing brings them back). Whoever builds or signs a burn elsewhere (a PSBT tool, a wallet
+ * that sorts its inputs) keeps the carriers and the notes in one order and runs `relayBurns` over the final bytes before it
+ * broadcasts, as the last lines here do. */
 export function buildBurnReveal(plan, { commitOutpoints, funding = [], outputs, sighash = SIGHASH_DEFAULT, version, locktime, aux }) {
   if (plan?.flow !== 'burn') fail('not a burn plan');
   if (!commitOutpoints || commitOutpoints.length !== plan.items.length) fail('one commit outpoint per burned note');

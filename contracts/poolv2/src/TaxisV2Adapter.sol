@@ -177,6 +177,8 @@ contract TaxisV2Adapter {
     ///         shields it into a note for `inner` with `memo` in one transaction; returns the note's leaf index.
     ///         Reverts ZeroAmount for zero sats and LowGas if it is started with less than SHIELD_GAS, which is a floor
     ///         and not the call's whole cost (see SHIELD_GAS): a call that passes it and runs out of gas reverts whole.
+    ///         A caller sets its gas limit from an estimate of the whole call with a margin (a quarter on top), never
+    ///         from SHIELD_GAS.
     function shieldIn(uint64 sats, uint256 inner, bytes calldata memo)
         external
         oneAtATime
@@ -200,6 +202,9 @@ contract TaxisV2Adapter {
     ///         (NotEscrowed), if the exit is not its sats (WrongExit), if the vault, the token or the gate refuses
     ///         (a bad signature, a past `expiry`, a zero `K`), or if the gate's call returns without the lock's redeem
     ///         key being `K` (NotRedeemed).
+    ///         For a kind 2 gate `K` is `sha256("tacit-taxis/redeem/v2" ‖ gateValues(seed) ‖ r)` for a secret `r` the
+    ///         exiting party keeps (`TaxisWeGate.redeemCommit`). Neither this adapter nor the gate can check that: a `K`
+    ///         made any other way (the secret itself, a public key) leaves the lock's bitcoin unopenable, for good.
     /// @dev A kind 1 gate only (a kind 2 gate takes `K` with no signature, `redeemCommit`). `rx, s` must sign
     ///      `TaxisGate.ownerMessage(nftId, K, expiry)` as it reads when `gate.redeem` runs inside
     ///      this call, not as it reads beforehand: `ownerOf` and `epoch` are still the vault's when a caller would

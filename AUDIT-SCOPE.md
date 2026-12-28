@@ -738,7 +738,8 @@ stream pins and its pins JSON).
   bug there is accepted by both. Further assumptions: the soundness of the stream stack shared with the pool; the batch guest
   (`contracts/ziren/pool-s/batch`) and Ziren's check of a proof inside a proof, which holds each inner proof to the recursion key root
   the stream pins and to being complete and does not look at the inner run's exit code (the relay and mint guests commit their values
-  last, after every check, so a run that failed matches no statement the gate asks for); the batch guest's `zkm_vk_digest` in the
+  last, after every check, so a run that failed matches no statement the gate asks for, and the gate takes no empty values: a later
+  edit of either guest keeps that one commit as its last statement); the batch guest's `zkm_vk_digest` in the
   stream's S0 and the two guests' Ziren keys in the verifier are the digests of the ELFs built from the audited sources (recomputed
   off chain, no on-chain comparison); the pinned stream address and code hash; proofs of production-size batches have the one shape
   the stream is generated for (the smoke batch's proof and proofs of 7, 12 and 17 compress shards, all smoke-size, gave the same
@@ -851,6 +852,22 @@ stream pins and its pins JSON).
   have verified takes it; nobody should price a unit as one satoshi in a verified lock. Every lock of the seat gate's class was listed
   under one rule (the house's maker, at least one drawn maker, every file vouched for by every other maker); the locks differ in who the
   drawn makers were, in how many there were, and in size.
+- The deployment is for Ethereum mainnet. `DualMode`'s constructor holds the BLS verifier to `BLS_RUNTIME`, and the canary's
+  public words to non-zero, on chain id 1 only; `DeployPoolV2` holds the stream entry to its pinned address (`zkStreamPin`: a
+  code hash says nothing of what a constructor wrote to storage, an address does), TacitBlocks to its code hash and the proof
+  files to their pins on chain id 1 only. On any other chain those are the deployer's to hold. A chain id is taken as 64 bits
+  by the slow guest, by `ShieldedPoolV2`'s asset ids and by `BridgeGate.bridgeIdFor`, and as 256 bits by `DualMode.idFor`: on a
+  chain whose id is 2^64 or more a slow batch would match no id. A deployment to another production chain first holds every
+  chain that is not a test chain to those pins and refuses such an id.
+- A lock statement's size. The seat gate pins one count of unknowns (946,275) for every lock, and the last equations of the
+  encoding fold the lock's five public inputs, so a seed could encode to another size (`taxis/STATEMENT-v2.md`, "Size"). The
+  maker's tool refuses such a seed before it writes anything (`lock::check_pool_header`), the lock is dropped and the asker's
+  deposit comes back; 40 seeds measured gave 946,275 each time.
+- A maker's seed (`taxis/ops`, `maker-arm.sh`) is as secret as its share's scalar: the seed, the lock's beacon and the share's
+  context give the integers that hide the scalar in the published file. `taxis-ops-maker make` overwrites and removes the seed
+  file once the share's three files are on disk, `maker-send.sh` refuses while it exists, and the prover's temporary files go
+  to a private folder that is always removed. What the tools cannot reach is a copy a maker took: a backup, a snapshot, or
+  blocks a disk kept. The kit's README tells makers to keep seeds on a disk only they read and in no backup.
 - EIP-2537 precompiles, EIP-7825 gas cap, CreateX at `0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed` and the CREATE2 factory at
   `0x4e59b44847b379578588920cA78FbF26c0B4956C` behave as specified.
 
@@ -947,6 +964,7 @@ Run on this tree (Foundry 1.5.1; solc 0.8.39 for both, via-IR for `taxis/sol`):
     `shieldIn`'s `SHIELD_GAS` (800,000) is the gas the call must have left where it starts its work. Under Osaka that check sets
     the least gas limit (822,638; the call uses 593,365). Under Amsterdam the call needs more than the check asks for: a
     transaction that passes it with a gas limit below 1,091,308 runs out of gas, and since the call has no `try` it reverts whole.
+    A caller sets its limit from an estimate of the whole call plus a quarter, not from `SHIELD_GAS` (a memo adds to the cost).
   - Deployments. With the gas limit held to 16,777,216 these fail under Amsterdam (all succeed under Osaka): `ShieldedPoolV2`,
     `BridgeGate`, the garnish runtime (added), `TaxisSeatGate`, `TaxisSeatDraw`, and seven of the pool zk stack's 17 (data program 4,
     `ZkZerocheckStage`, `ZkJaggedEvalStage`, `ZkWhirSeg0` to `ZkWhirSeg3`). These fit (Amsterdam, from Osaka): `DualMode`

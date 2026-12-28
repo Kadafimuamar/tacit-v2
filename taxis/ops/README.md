@@ -79,9 +79,18 @@ Once, and again whenever its commitments run low:
 |---|---|---|---|
 | Register commitments | `maker-arm.sh <count> <seed dir>` | `KEY_FILE` of the maker | the commitments, and how many are registered and used |
 
-Each commitment serves one lock. Its seed is kept in `<seed dir>/<commitment>.hex` (mode 600). **Keep that folder
-private and backed up**: a maker drawn for a lock whose seed it lost cannot make the share, and its holder is benched.
-Commitments count from the next epoch.
+Each commitment serves one lock. Its seed is kept in `<seed dir>/<commitment>.hex` (mode 600) until the maker is drawn
+for a lock, and `maker-make.sh` deletes it as soon as the share's file is made. **A seed is as secret as the share's
+key**: once the file is published, the seed alone is enough to work out the share's scalar. So:
+
+- keep `<seed dir>` on a disk only you read, encrypted or memory-backed, and **never in a backup, a snapshot or a
+  synced folder**: a copy that outlives the lock's making is a copy of the key;
+- arm a few commitments at a time, on the machine that will make the files;
+- a maker drawn for a lock whose seed it lost cannot make the share, and its holder is benched. That is the cheaper
+  loss: do not keep copies to avoid it.
+
+`maker-send.sh` refuses to send a share while the seed file it was made from still exists. Commitments count from the
+next epoch.
 
 For each lock it is drawn for (watch the draw's `Drawn` events, or run `lock-state.sh <seed>`), within `SHARE_BLOCKS`
 (3,600 blocks, about 12 hours) of the draw:
@@ -102,10 +111,13 @@ For each lock it is drawn for (watch the draw's `Drawn` events, or run `lock-sta
 - `checked.bin` (1,041 bytes): what `shareChecked` takes.
 - `proof.bin` (512 bytes): the proof of the file's claim, the one kind makers exchange (a Groth16 proof under the
   ceremony's sealed key). Its sha256 goes on chain; the proof itself does not.
-- `job.bin`: the prover's input. It holds the share's scalar: `maker-prove.sh` deletes it once the proof is made.
-  Until then keep it on a machine you control, and never publish it. The same goes for anything else the prover
-  writes while it runs (its temporary folder): the proofs underneath `proof.bin` do not hide the scalar. An earlier
+- `job.bin`: the prover's input. It holds the share's scalar and its seed: `maker-prove.sh` deletes it once the proof
+  is made (and keeps it if the proof fails, for another try: delete it yourself if you give up). Until then keep it
+  on a machine you control, and never publish it. The same goes for anything else the prover writes while it runs:
+  the proofs underneath `proof.bin` do not hide the scalar. `maker-prove.sh` points the prover's temporary files at
+  a private folder (`<out dir>/.prover-tmp`, or `PROVER_TMPDIR`) and removes it however the run ends. An earlier
   version of the tool wrote one of those as `proof.json`: never publish such a file, and no checker takes it.
+- `seed.path`: where the seed file was (a path, not a secret), so that `maker-send.sh` can check it is gone.
 
 The address (`uri`) is this folder's convention, not the contract's: the contract stores any string. Here it is a
 base address, and the three files are found at `<uri>/share.lock`, `<uri>/checked.bin` and `<uri>/proof.bin`.

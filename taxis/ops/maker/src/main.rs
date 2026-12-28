@@ -7,17 +7,22 @@
 //!   taxis-ops-maker commit <out-file>
 //!       draws the seed of a file's integers, writes it to <out-file> (mode 0600, never overwritten) and prints its
 //!       commitment: the 32 bytes a maker registers with `TaxisSeatDraw.arm`, one for each lock it may be drawn for.
-//!       The seed stays secret until the file is made, and is deleted after.
+//!       The seed is as secret as a share's scalar: with the file `make` publishes, the seed alone is enough to work
+//!       the scalar out. `make` deletes it. Keep it on a disk you control and out of every backup until then.
 //!   taxis-ops-maker make (--vk-bin <groth16_vk.bin> [--test-params] | --toy) --header <hex> --maker <40 hex> --rseed <file> --beacon <64 hex> --out <dir>
 //!       makes the maker's share of one lock. --header is `TaxisSeatGate.header(seed)` as the chain returns it; --maker is
 //!       the account that sends `shareChecked`; --rseed is the seed file of the commitment the draw used for this lock
 //!       (`membersOf(seed)`); --beacon is the lock's (`lockOf(seed)`). Writes into <dir>:
 //!         share.lock    the file (public: every other maker reads all of it, and a redeemer opens it)
 //!         checked.bin   the 1041 bytes sent to `shareChecked` (public)
-//!         job.bin       what the check proof's prover is run on (mode 0600: it holds the share's scalar; delete it
-//!                       once `taxis-filecheck-prove prove` has made `proof.bin`, the 512-byte proof makers exchange)
+//!         job.bin       what the check proof's prover is run on (mode 0600: it holds the share's scalar and the
+//!                       seed; delete it once `taxis-filecheck-prove prove` has made `proof.bin`, the 512-byte proof
+//!                       makers exchange)
 //!       The share's scalar is drawn here and written nowhere else. Nothing is written if the statement the header
 //!       names does not encode to exactly that header, or if the file as written fails the maker's own check.
+//!       Once the three files are on disk the --rseed file is overwritten with zeros and removed: `job.bin` carries
+//!       the seed to the prover and goes with it. If the seed file cannot be removed the command ends with exit 1
+//!       after writing the files: remove it by hand before going on.
 //!   taxis-ops-maker output-key <point: 66 hex> [<point> ...]
 //!       the BIP-341 output key (no script tree) of the sum of the shares' points: the `outputKey` of `list`, and the
 //!       32 bytes after `OP_1 PUSH32` in the lock's Bitcoin output.
@@ -181,6 +186,28 @@ impl Read for Buffered {
     }
 }
 
+/// Zeros that the compiler may not drop as a dead store. Copies the value passed through on its way here are not
+/// reached: this narrows what a later read of this process's memory finds, it does not prove it empty.
+fn wipe(b: &mut [u8]) {
+    for x in b.iter_mut() {
+        // SAFETY: `x` is a valid, exclusive reference to one byte
+        unsafe { std::ptr::write_volatile(x, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+/// A seed that has served: its file is overwritten with zeros, synced and removed. On a disk that keeps old blocks
+/// (snapshots, copy-on-write, flash wear levelling) the overwrite reaches only the newest copy: the README's rule is
+/// that seeds never sit on such a disk unencrypted, and never in a backup.
+fn spend_seed_file(path: &str) -> io::Result<()> {
+    let mut f = OpenOptions::new().write(true).open(path)?;
+    let len = f.metadata()?.len() as usize;
+    f.write_all(&vec![0u8; len])?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::remove_file(path)
+}
+
 fn private(path: &str) -> io::Result<File> {
     let mut o = OpenOptions::new();
     o.write(true).create_new(true);
@@ -201,7 +228,14 @@ fn make(args: &[String]) -> Result<()> {
     let a = Args::parse(args, &["--toy", "--test-params"])?;
     let maker = unhex::<20>(a.get("maker")?)?;
     let beacon = unhex::<32>(a.get("beacon")?)?;
-    let mut rseed = unhex::<32>(&std::fs::read_to_string(a.get("rseed")?)?)?;
+    let seed_path = a.get("rseed")?;
+    let mut text = std::fs::read(seed_path)?;
+    let parsed: Result<[u8; 32]> = match std::str::from_utf8(&text) {
+        Ok(s) => unhex::<32>(s),
+        Err(_) => Err("the seed file is not text".into()),
+    };
+    wipe(&mut text);
+    let mut rseed = parsed?;
     let dir = a.get("out")?;
     let (system, h) = lock_of(&a)?;
     std::fs::create_dir_all(dir)?;
@@ -211,8 +245,9 @@ fn make(args: &[String]) -> Result<()> {
     // drawn here from the operating system, and dropped (and wiped) with this function: nothing writes it out but job.bin
     let secret = SecretKey::random(&mut StdRng::from_entropy());
     let t = Instant::now();
-    let made = make_checked(&system, &h, &maker, &secret, &rseed, &beacon, &mut file)?;
-    rseed.iter_mut().for_each(|b| *b = 0);
+    let made = make_checked(&system, &h, &maker, &secret, &rseed, &beacon, &mut file);
+    wipe(&mut rseed);
+    let made = made?;
     file.flush()?;
     let Some(made) = made else {
         drop(file);
@@ -221,13 +256,22 @@ fn make(args: &[String]) -> Result<()> {
     };
     let size = file.f.metadata()?.len();
     let checked = made.checked.to_bytes();
-    std::fs::write(format!("{dir}/checked.bin"), &checked)?;
-    private(&format!("{dir}/job.bin"))?.write_all(&made.job[..])?;
+    // all three on disk before the seed goes: after that nothing can make them again
+    file.f.sync_all()?;
+    let mut out = File::create(format!("{dir}/checked.bin"))?;
+    out.write_all(&checked)?;
+    out.sync_all()?;
+    let mut job = private(&format!("{dir}/job.bin"))?;
+    job.write_all(&made.job[..])?;
+    job.sync_all()?;
     println!("made and self-checked in {:.1} s", t.elapsed().as_secs_f64());
     println!("point 0x{}", hex(&made.checked.share.point));
     println!("file {path} {size} bytes sha256 {}", hex(&made.checked.file));
     println!("checked {dir}/checked.bin {} bytes", checked.len());
     println!("job {dir}/job.bin {} bytes (secret: prove on a machine you control, then delete it)", made.job.len());
+    // the seed has served: with the file just written it is enough to work the scalar out, and job.bin carries it to the prover
+    spend_seed_file(seed_path).map_err(|e| format!("the share is made, but the seed file {seed_path} could not be removed ({e}): remove it by hand now, it opens this share's file"))?;
+    println!("seed {seed_path} overwritten and removed");
     Ok(())
 }
 

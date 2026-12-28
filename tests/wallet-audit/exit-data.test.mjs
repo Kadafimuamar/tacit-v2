@@ -88,6 +88,11 @@ await t('the gate\'s bridge id is the contract\'s, against answers made outside 
   for (const [c, g, k] of [[1n, GATE, '0x' + '00'.repeat(20)], [8453n, '0x' + 'c3'.repeat(20), '0x' + 'ee'.repeat(20)]]) assert.equal(hex(E.gateBridgeId(c, g, k)), node(c, g, k));
   assert.equal(hex(E.gateBridgeId(CHAIN, GATE)), hex(bridgeId));
   assert.throws(() => E.gateBridgeId(0, GATE), /chain id/);
+  // the chain binding takes the same chain ids: a larger one would be cut to 64 bits and bind another chain
+  assert.throws(() => E.gateChainBinding(0, GATE), /chain id/);
+  assert.throws(() => E.gateChainBinding(1n << 64n, GATE), /chain id/);
+  assert.throws(() => E.gateChainBinding((1n << 64n) + 1n, GATE), /chain id/);
+  assert.notEqual(hex(E.gateChainBinding(1n, GATE)), hex(E.gateChainBinding(2n, GATE)));
   // the destination is the leaf the mint plans for, the one the relay crate's vectors check (tests/pool-v2-btc-envelopes.test.mjs)
   const plan = E.prepareCrossoutMint({ asset: bridgeId, claimId: key('claim'), units: UNITS, destKey, carrierPriv: key('carrier') });
   assert.equal(hex(E.crossoutDest({ bridgeId, units: UNITS, destKey })), hex(plan.leaf));

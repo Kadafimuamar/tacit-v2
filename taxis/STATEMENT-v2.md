@@ -45,6 +45,15 @@ repository: making a lock needs only the verifying key, and proving, which is wh
 a proof is given to `open`): a key that one party made alone, for tests, with a warning on stderr every time. Whoever made
 such a key can open every lock made for it, so a lock made for one never holds coins, and it is not a lock of this key.
 
+## Size
+
+A gate pins one size for every lock: the first header word, the count of unknowns (946,275 for the seat gate). Almost all of
+the encoding depends on the sealed key alone. Its last equations fold the lock's five public inputs, and the count of quotient
+and carry bits of an equation follows the size of its terms (`enc::Builder::enforce`), so a seed's statement could encode to
+another size. Such a seed is refused before a maker writes anything (`lock::check_pool_header`, which names the word that
+differs): no share is sent for it, anyone drops the lock after `SHARE_BLOCKS` and the asker's deposit comes back
+(`TaxisSeatDraw.drop`). Another seed is the remedy. Over 40 seeds measured the count was 946,275 each time.
+
 ## Kinds
 
 Every statement is `tag ‖ u32 kind ‖ u32 len ‖ params`, integers little-endian. The kinds of this version:

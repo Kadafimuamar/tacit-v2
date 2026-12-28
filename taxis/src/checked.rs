@@ -50,7 +50,9 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use zeroize::Zeroizing;
 
 /// The seed of a maker's stream of r and its commitment (`filecheck::commit_r`). The maker registers the commitment
-/// before the lock's beacon is drawn and keeps the seed until its file is made.
+/// before the lock's beacon is drawn and keeps the seed until its file is made. The seed is as secret as the share's
+/// scalar: r is all that hides the scalar from someone who holds the published file and no witness, and the seed,
+/// the beacon and the share's context give r. A maker deletes the seed when the file is made and never backs it up.
 pub fn stream_seed() -> (Zeroizing<[u8; 32]>, [u8; 32]) {
     let seed: Zeroizing<[u8; 32]> = Zeroizing::new(StdRng::from_entropy().gen());
     let commitment = commit_r(&seed);
