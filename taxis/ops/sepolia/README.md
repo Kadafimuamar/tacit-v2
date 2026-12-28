@@ -19,6 +19,8 @@ Key files hold one hex private key each and are read with `$(cat file)`: no scri
 | `relay/fetch-headers.sh` | prints the raw headers of a range of signet heights from an Esplora API |
 | `relay/feed.sh` | keeps the relay at signet's tip (a loop that sends `advanceTip`) |
 | `deploy.env` | every value `DeployTaxisSeatGate.s.sol` reads on Sepolia, with the pin beside each value that differs from it |
+| `deploy-test-params.env` | loaded after `deploy.env`: the words and the short waits of a gate for a redemption test on one machine (section 7) |
+| `redeem-test.sh`, `redeem-test.conf` | one lock from the gate's deploy to the lock's coin spent on signet, unattended, and the config it ran with (section 7) |
 
 ## 1. The token, the seats and the accounts
 
@@ -114,6 +116,13 @@ The run sends four transactions from four consecutive nonces of the deployer, so
 account while it runs. `--slow` sends each one after the one before has landed: the gate's own gas can only be
 estimated once the draw and the locks contract are there.
 
+The gate's creation takes about 63 million gas on Sepolia, and a public node may refuse to estimate above a cap of
+its own (`gas required exceeds: 50000000`): forge then stops with the draw and the locks contract landed. The rest is
+in forge's record (`broadcast/DeployTaxisSeatGate.s.sol/11155111/run-latest.json`): send each remaining creation's
+`input` from the deployer at the nonce the record gives, with a gas limit, and it lands at the address the record
+names: `cast send --nonce <n> --gas-limit <estimate + 5%> --create <input>` (`cast estimate --create <input>` against
+a node that answers). `redeem-test.sh` does this by itself.
+
 After the gate is deployed, in one epoch of the seats contract: the house names its maker and each holder names its
 maker (`enlist`, after the maker's `serve`), each maker registers commitments (`arm`), and the asker asks (`ask`). All
 of these count from the next epoch. The lock is drawn in that next epoch, once the epoch is 65 blocks old (`keep` with
@@ -183,3 +192,95 @@ Left open: a second asking in epoch 45694, place 0 (tx
 A rerun starts at `ask.sh` (the top-level README, by role). The steps, their times and the two deadlines that matter
 (`keep` and `draw` inside the epoch after the ask; both shares within 3,600 blocks of the draw) are in the run's
 `RESULTS.md`, section 9.8. The relay must be fed all along (section 2).
+
+## 7. One lock from the gate's deploy to its coin spent: `redeem-test.sh`
+
+`redeem-test.sh <config>` runs one lock's whole life on Sepolia and signet, on one machine, with nobody watching. It
+deploys a gate, opts two makers in, asks, keeps and draws, makes both makers' files and share proofs, sends the
+shares, vouches both ways, lists, reserves, pays on signet, shows the payment, has the NFT issued, takes it through
+the vault to the ERC-20 and back, burns it (`redeemCommit`), waits for the burn's block to finalize, proves the burn
+with the gate program, opens both files with `taxis open`, and spends the lock's coin on signet.
+
+```
+nohup taxis/ops/sepolia/redeem-test.sh <config> >/dev/null 2>&1 &     # run, or go on after any stop
+taxis/ops/sepolia/redeem-test.sh <config> status                      # where it is; starts nothing
+```
+
+- The config is shell (`redeem-test.conf` is the one of 28 Dec 2026): the run's folder `RT`, the kit, the tree to
+  deploy, the folder of key files, the nodes, the relay, the signet wallet that pays, and the paths of the tools.
+- One log: `<RT>/logs/driver.log`. Each long job has its own beside it (`make-<maker>.log`, `prove-<maker>-<try>.log`,
+  `gate-proof-<try>.log`, with `.time` from `/usr/bin/time -v` and `.mem`, the free memory every 30 s).
+- State: `<RT>/state/`. `<step>.done` marks a finished step; `GATE`, `SEED`, `OKEY`, `TXID`, `NFT` and the others
+  hold what a step learned. A step that is done is skipped; inside a step every transaction is sent only if the
+  chain does not show it yet. `FAILED` ends the run with the step and the reason (remove it to go on after a fix);
+  `DONE` ends it for good.
+- It waits for the chains itself: the draw's blocks, the payment's confirmations, the mint wait, finality of the
+  reservation's block and of the burn's. It starts the relay feeder after the deploy and stops it once the NFT is
+  issued, and serves the makers' files on a loopback port for the fetch scripts.
+- While it runs it touches the config's `KEEPALIVE` file every four minutes, and no longer once it has ended.
+- A step that ends badly within ten minutes is tried again, three times in all (a public node fails a read now and
+  then); one that ends badly after its long job is not repeated by itself. A long job runs in a session of its own:
+  if the script is stopped while one runs, the next start waits for that job and does not start a second.
+- A maker's file is 9.7 GB under these words. The run keeps both makers' files, one checker's copy at a time, and the
+  redeemer's two copies: about 40 GB of disk at most.
+- One run holds a lock on `<RT>/state/lock`: a second start with the same folder exits at once.
+
+It is a rehearsal: the accounts' key files sit in one folder, the token is the test token, and the gate's files hide
+nothing. Nothing in it is for a lock that holds a coin of value.
+
+### The gate it deploys
+
+`deploy.env` with `deploy-test-params.env` over it, through the repo's deploy script on its test-chain path. What
+differs from the script's pins:
+
+| value | this gate | the pin |
+|---|---|---|
+| `TAXIS_WORDS` | `946275,128,8,8,3,8,1,64,64` | `946275,4864,152,16,11,8,75,64,111128001578143158` |
+| `TAXIS_CONFIRMATIONS` | 1 | 6 |
+| `TAXIS_DELAY` | 5 blocks | 300 |
+| `TAXIS_MINT_WAIT` | 300 s | 21,600 s |
+| `TAXIS_MINT_CONFIRMATIONS` | 2 | 12 |
+| `TAXIS_GATE_VKEY` | the Sepolia program's key (section 4) | the mainnet program's |
+| `TAXIS_HEADER_RELAY`, `TAXIS_GENESIS` | the signet relay and signet's genesis (section 2) | Bitcoin's |
+| `TAXIS_TAC`, `TAXIS_SEATS` | the test token; seats with epochs of 272 blocks (section 1) | TAC; epochs of 800 blocks |
+
+The nine words are the encoder's parameters, and every file's header carries them. The first (946,275 unknowns) and
+the sixth (8) are what the statement encodes to: the gate program's Groth16 verifier, for this lock's burn. The other
+seven set how large the file is and how hard it is to open without a proof. Here those seven are the toy level's, so a
+file is 9,716,521,504 bytes (31,440,932,032 at the level mainnet pins), and the statement is the real one, so a gate
+proof opens it. The memory is the statement's: a make held about 85 GB here, as a full-size one does. With toy words throughout
+(`taxis-ops-maker words --toy`) the tools encrypt to a two-word test statement: such a file can be made, checked,
+vouched for and listed, and no proof of the gate program opens it.
+
+With `TAXIS_TEST_PARAMS=1` (the driver sets it) `maker-make.sh` passes `--test-params` to `taxis-ops-maker make`,
+which then takes the toy level's parameters with the real statement and refuses any header but such a gate's, and
+`checker-check.sh` runs `taxis-ops-maker check`, the same library call `taxis check-share` makes
+(`checked::vouch`), since `taxis check-share` takes a level's parameters or the toy statement and not the two
+together. `taxis open` is the main tool as it is: it reads the parameters from each file's header.
+
+### The steps, and what each waits for
+
+| step | what it runs | waits for |
+|---|---|---|
+| `00-tools` | checks the tools, the circuit files, the node and the wallet | |
+| `01-deploy` | the dry run, then the deploy (finished from forge's record if a node refused an estimate) | |
+| `03-optin` | `maker-serve.sh`, `holder-enlist.sh`, `maker-arm.sh` for the house's maker and one holder's | |
+| `04-ask-draw` | `ask.sh`, then `keep.sh` and `draw.sh` | the next epoch's 65th block |
+| `06-make`, `07-prove` | `maker-make.sh`, `maker-prove.sh`, one maker after the other | free memory |
+| `08-send`, `09-vouch`, `10-list` | `maker-send.sh`; `checker-fetch.sh` and `checker-check.sh ... send` both ways; `list.sh` | |
+| `11-reserve` | `reserve.sh <output key> <SATS>` | the reservation's block to be final |
+| `12-pay` | `pay-bitcoind.sh` from the config's wallet (not again if the wallet already paid this lock) | |
+| `13-show` | `show.sh` | the payment's confirmations on the relay, and `DELAY` |
+| `14-finalize` | `finalize.sh` | the mint wait and the mint confirmations |
+| `15-vault` | `vault-deposit.sh`, `vault-wrap.sh`, then `vault-unwrap.sh` and `vault-withdraw.sh` | |
+| `16-burn` | `redeem-commit.sh <nft> <secret file> send` | |
+| `17-inputs` | `taxis-gate-host inputs --save` against each beacon node in turn | the burn's block to be final |
+| `18-execute`, `19-gate-proof` | `taxis-gate-host execute`, then `groth16`, from the saved inputs | free memory |
+| `20-export`, `21-open` | `export`; `checker-fetch.sh` for both files, `open-prep.sh`, `taxis open` | |
+| `22-spend` | `signet-wallet.sh`, `spend-bitcoind.sh` back to the paying wallet | one confirmation |
+
+`PROOF_WORKERS` in the config sets how wide the gate proof runs: each entry is
+`<core workers>,<recursion provers>` (`SP1_WORKER_NUM_CORE_WORKERS`, `SP1_WORKER_NUM_RECURSION_PROVER_WORKERS`; SP1's
+own are 4 and 8), tried in order, so a machine with less memory can try narrower settings before it gives up. A long
+job is stopped by the driver, and the step tried again or failed, when the machine has under 4 GB free.
+

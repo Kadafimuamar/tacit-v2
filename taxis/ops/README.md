@@ -45,8 +45,10 @@ Every script reads:
 | `BITCOIN_RPC` or `ESPLORA` | for the Bitcoin steps: `http://user:password@host:port` of a Bitcoin Core node (with `-txindex`), or the base address of an Esplora API |
 
 Optional: `MAKER_TOOL`, `PROVE_TOOL`, `TAXIS_TOOL` (paths of the three tools, when they are not in their build
-folders), `MAX_FEE`, `CAST_SEND_FLAGS` (extra flags for `cast send`, a gas price for instance), and `TAXIS_TOY=1`
-(only for a test gate deployed with toy words: the files then hide nothing).
+folders), `MAX_FEE`, `CAST_SEND_FLAGS` (extra flags for `cast send`, a gas price for instance), and for test gates
+only, where the files hide nothing: `TAXIS_TOY=1` (a gate deployed with toy words: the two-word test statement, which
+no gate proof opens) or `TAXIS_TEST_PARAMS=1` (a gate deployed with `sepolia/deploy-test-params.env`: the real
+statement under toy parameters, which a gate proof opens; `sepolia/README.md`, section 7).
 
 A script that sends a transaction prints `tx <hash> block <n> gas <n>`. A refusal prints the node's error and
 `refused: <the contract's error name>`, and the script stops with a non-zero exit.
@@ -189,7 +191,7 @@ at real size, on one core), so a bad proof is only refused after that. A toy loc
 | 2. Wait | `lock-state.sh <seed>` | the seed, from `draw.sh` or the `Drawn` event | the lock's state: wait for `listed` |
 | 3. Reserve | `reserve.sh <output key> <sats>` | `KEY_FILE`; the fee in TAC (20 at least) | the reservation as the chain holds it |
 | 4. See what to pay | `pay-info.sh <output key> <bc\|tb\|bcrt>` | (reads only) | the address, the exact satoshis, the OP_RETURN script |
-| 5. Pay | `pay-bitcoind.sh <output key> <bc\|tb\|bcrt>` | `BITCOIN_CLI`: a Bitcoin Core wallet | the txid |
+| 5. Pay | `pay-bitcoind.sh <output key> <bc\|tb\|bcrt>` | `BITCOIN_CLI`: a Bitcoin Core wallet; optional `CHANGE_ADDRESS` and `FEE_RATE` (sat/vB, for a wallet with no fee estimate) | the txid |
 
 - **Always name the size.** `<sats>` is one of 100000000, 10000000, 1000000, 100000 or 10000. The word `largest` in
   its place sends the call that names no size, which reserves 1 BTC. A reservation is made once and never changed.
@@ -240,10 +242,11 @@ the one you take (`lock-state.sh`, and its payment on Bitcoin).
 
 ## The tools underneath
 
-- `maker/` builds `taxis-ops-maker`: `commit`, `make`, `output-key`, `words`. It calls the library's own
-  `make_checked` (`taxis/src/checked.rs`) and adds no logic of its own. The `taxis` tool has no command that makes a
-  share for the seat gate, so without this a maker could not make one. It takes the two levels `taxis check-share`
-  takes (112 and 100). Checking a share is `taxis check-share`, in the main tool.
+- `maker/` builds `taxis-ops-maker`: `commit`, `make`, `check`, `output-key`, `words`. It calls the library's own
+  `make_checked` and `vouch` (`taxis/src/checked.rs`) and adds no logic of its own. The `taxis` tool has no command
+  that makes a share for the seat gate, so without this a maker could not make one. It takes the two levels
+  `taxis check-share` takes (112 and 100). Checking a share is `taxis check-share`, in the main tool; the kit's
+  `check` is only for a test gate under `TAXIS_TEST_PARAMS=1`, whose parameters `taxis check-share` does not take.
 - `btc.mjs`: `tip`, `hash`, `headers`, `address`, `proof`. It recomputes the txid, the merkle root and the header
   chain from the raw bytes it is given before it prints anything.
 - `header.mjs <rpc> <block>`: an Ethereum block header encoded from the node's JSON, for `keep.sh`. It hashes
@@ -255,7 +258,8 @@ the one you take (`lock-state.sh`, and its payment on Bitcoin).
 - `local/`: both chains on one machine. `up.sh` starts `bitcoind -regtest`, deploys the header relay and the seat
   gate (the repo's deploy script, test-chain mode) on an anvil fork of Ethereum mainnet; `tick.sh <n>` moves both
   clocks together. `RESULTS.md` of the run says what was done with it and what differs from mainnet.
-- `sepolia/`: Sepolia and Bitcoin's signet. Its own README says what is deployed there.
+- `sepolia/`: Sepolia and Bitcoin's signet. Its own README says what is deployed there. `sepolia/redeem-test.sh`
+  runs one lock there from the gate's deploy to the lock's coin spent, unattended (its README, section 7).
 
 ## Redeemer
 

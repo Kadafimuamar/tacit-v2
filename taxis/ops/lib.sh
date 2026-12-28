@@ -67,9 +67,11 @@ slot_of() {
   for i in "${!MAKERS[@]}"; do [ "$(lower <<<"${MAKERS[$i]}")" = "$want" ] && { echo "$i"; return; }; done
   return 0
 }
-# the statement a file is made for (`taxis-ops-maker make`): TAXIS_VK_BIN=<groth16_vk.bin>, or TAXIS_TOY=1 on a test chain
+# the statement a file is made for (`taxis-ops-maker make`): TAXIS_VK_BIN=<groth16_vk.bin>; on a test chain also
+# TAXIS_TOY=1 (the two-word test statement) or TAXIS_TEST_PARAMS=1 (the real statement under toy parameters, for a gate
+# deployed with such words: small files that a gate proof opens)
 statement() {
-  if [ -n "${TAXIS_TOY:-}" ]; then echo "--toy"; else echo "--vk-bin ${TAXIS_VK_BIN:?set TAXIS_VK_BIN to tools/bridge/ceremony/groth16_vk.bin}"; fi
+  if [ -n "${TAXIS_TOY:-}" ]; then echo "--toy"; else echo "--vk-bin ${TAXIS_VK_BIN:?set TAXIS_VK_BIN to tools/bridge/ceremony/groth16_vk.bin}${TAXIS_TEST_PARAMS:+ --test-params}"; fi
 }
 # the same for `taxis check-share`: it takes the sealed key always (the proof is verified under it), and --toy beside it
 checker_statement() {
@@ -79,6 +81,15 @@ checker_statement() {
 # chain holds them, and prints its one line (the arguments of `vouch`). Needs `members <seed>` first. Fails if it fails.
 check_share() {
   local seed=$1 slot=$2 dir=$3
+  if [ -n "${TAXIS_TEST_PARAMS:-}" ]; then
+    # `taxis check-share` takes a level's parameters or the toy statement, not the two mixed: the kit's tool makes the
+    # same library call for such a test lock
+    "$MAKER_TOOL" check --vk-bin "${TAXIS_VK_BIN:?set TAXIS_VK_BIN to tools/bridge/ceremony/groth16_vk.bin}" --test-params \
+      --check-vkey "$(word "$DRAW" "CHECK_VKEY()(bytes32)")" --header "$(call "$GATE" "header(bytes32)(bytes)" "$seed")" \
+      --slot "$slot" --maker "${MAKERS[$slot]}" --beacon "$BEACON" --commitment "${COMMITMENTS[$slot]}" \
+      --checked "$dir/checked.bin" --proof "$dir/proof.bin" --file "$dir/share.lock"
+    return
+  fi
   # shellcheck disable=SC2046
   "$TAXIS_TOOL" check-share $(checker_statement) --check-vkey "$(word "$DRAW" "CHECK_VKEY()(bytes32)")" \
     --pool-header "$(call "$GATE" "header(bytes32)(bytes)" "$seed")" --slot "$slot" --maker "${MAKERS[$slot]}" \

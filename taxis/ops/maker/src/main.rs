@@ -1,13 +1,14 @@
 //! What a maker of a seat-gate lock (`TaxisSeatGate`, `TaxisSeatDraw`) runs off chain to make its share. It adds no
 //! logic of its own: each command reads its inputs, calls the library (`tacit_taxis::checked`, `tacit_taxis::lock`) and
 //! writes what comes back. The `taxis` tool has no command that makes a checked share; this is one. Checking a share
-//! (another maker's, or one's own before it is sent) is `taxis check-share`, not here.
+//! (another maker's, or one's own before it is sent) is `taxis check-share`; `check` here is that check for the one
+//! kind of test lock `taxis check-share` does not take (--test-params, below).
 //!
 //!   taxis-ops-maker commit <out-file>
 //!       draws the seed of a file's integers, writes it to <out-file> (mode 0600, never overwritten) and prints its
 //!       commitment: the 32 bytes a maker registers with `TaxisSeatDraw.arm`, one for each lock it may be drawn for.
 //!       The seed stays secret until the file is made, and is deleted after.
-//!   taxis-ops-maker make (--vk-bin <groth16_vk.bin> | --toy) --header <hex> --maker <40 hex> --rseed <file> --beacon <64 hex> --out <dir>
+//!   taxis-ops-maker make (--vk-bin <groth16_vk.bin> [--test-params] | --toy) --header <hex> --maker <40 hex> --rseed <file> --beacon <64 hex> --out <dir>
 //!       makes the maker's share of one lock. --header is `TaxisSeatGate.header(seed)` as the chain returns it; --maker is
 //!       the account that sends `shareChecked`; --rseed is the seed file of the commitment the draw used for this lock
 //!       (`membersOf(seed)`); --beacon is the lock's (`lockOf(seed)`). Writes into <dir>:
@@ -20,6 +21,12 @@
 //!   taxis-ops-maker output-key <point: 66 hex> [<point> ...]
 //!       the BIP-341 output key (no script tree) of the sum of the shares' points: the `outputKey` of `list`, and the
 //!       32 bytes after `OP_1 PUSH32` in the lock's Bitcoin output.
+//!   taxis-ops-maker check --vk-bin <groth16_vk.bin> --test-params --check-vkey <64 hex> --header <hex> --slot <n> --maker <40 hex>
+//!                         --beacon <64 hex> --commitment <64 hex> --checked <checked.bin> --proof <proof.bin> --file <share.lock>
+//!       `taxis check-share` for a --test-params lock, with the same values from the chain and the same library call
+//!       (`checked::vouch`): the proof is verified under the sealed key for the draw's check key, the statement encoded
+//!       here must give the gate's header, and the whole file is read and held to the claim. Prints the three
+//!       arguments of `vouch(bytes32,uint256,bytes32)` only when all of it passed; anything else is exit 1.
 //!   taxis-ops-maker words --toy
 //!       the nine header words of the toy statement, comma separated (`TAXIS_WORDS` of a test deploy that takes toy locks).
 //!
@@ -28,6 +35,10 @@
 //! parameters of a level (`lock::params_of`: 112, which is `lock::TABLE4_G112`, or 100, the earlier `lock::TABLE4`),
 //! the same two `taxis check-share` takes. --toy is a two-word statement under `lock::TOY`, for a test chain whose gate
 //! was deployed with the toy words: such a file hides nothing and no proof of the gate program opens it.
+//! --test-params (with --vk-bin) is the gate program's verifier under `lock::TOY`'s parameters, for a test chain whose
+//! gate was deployed with the level's `unknowns` and `jr` and `lock::TOY`'s seven other words: the file is small, and
+//! a proof of the gate program opens it with `taxis open`, which reads the parameters from the file. Such a file hides
+//! nothing: its parameters are far below any level's. `taxis check-share` refuses its header, hence `check` here.
 use ark_bls12_381::{Fq, Fr};
 use ark_ff::{BigInteger, PrimeField};
 use k256::{elliptic_curve::sec1::ToEncodedPoint, ProjectivePoint, PublicKey, SecretKey};
@@ -36,7 +47,7 @@ use rand::{rngs::StdRng, SeedableRng};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::time::Instant;
-use tacit_taxis::checked::{make_checked, stream_seed};
+use tacit_taxis::checked::{make_checked, stream_seed, vouch};
 use tacit_taxis::enc::{Builder, Lin};
 use tacit_taxis::file::{read_header, Header};
 use tacit_taxis::g16_bls::{encode, p_big};
@@ -108,8 +119,11 @@ fn lock_of(a: &Args) -> Result<(System<Fr>, Header)> {
             toy_statement()
         }
         (false, true) => {
+            if a.flag("--test-params") {
+                if !same(&params, &TOY) { return Err("--test-params: the header's parameters are not lock::TOY's".into()); }
+                eprintln!("WARNING: --test-params is the gate program's verifier under toy parameters, for a test chain. Such a file hides nothing.");
             // the levels `taxis check-share` takes, and no others: a share made under any other could not be vouched for
-            if ![112, 100].into_iter().filter_map(params_of).any(|level| same(&params, &level)) {
+            } else if ![112, 100].into_iter().filter_map(params_of).any(|level| same(&params, &level)) {
                 return Err("the header's parameters are not a lock's (lock::TABLE4_G112 or lock::TABLE4): this tool makes no share under others".into());
             }
             let vk = sealed_vk(&std::fs::read(a.get("vk-bin")?)?)?;
@@ -117,6 +131,7 @@ fn lock_of(a: &Args) -> Result<(System<Fr>, Header)> {
             encode(&mut b, &vk, &theirs.public, None);
             b.finish().0
         }
+        (true, true) => return Err("--toy takes no key: it is a statement of its own".into()),
         _ => return Err("name the statement: --vk-bin <groth16_vk.bin>, or --toy".into()),
     };
     eprintln!("encoded the statement: {} unknowns, {:.1} s", system.n, t.elapsed().as_secs_f64());
@@ -183,7 +198,7 @@ fn commit(args: &[String]) -> Result<()> {
 }
 
 fn make(args: &[String]) -> Result<()> {
-    let a = Args::parse(args, &["--toy"])?;
+    let a = Args::parse(args, &["--toy", "--test-params"])?;
     let maker = unhex::<20>(a.get("maker")?)?;
     let beacon = unhex::<32>(a.get("beacon")?)?;
     let mut rseed = unhex::<32>(&std::fs::read_to_string(a.get("rseed")?)?)?;
@@ -216,6 +231,28 @@ fn make(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// `taxis check-share` for a --test-params lock: the same values, the same library call, the same line printed
+fn check(args: &[String]) -> Result<()> {
+    let a = Args::parse(args, &["--test-params"])?;
+    if !a.flag("--test-params") {
+        return Err("check is for a test gate's --test-params lock: a share of any other lock is checked with `taxis check-share`".into());
+    }
+    let vk = sealed_vk(&std::fs::read(a.get("vk-bin")?)?)?;
+    let check_vkey = unhex::<32>(a.get("check-vkey")?)?;
+    let slot: u64 = a.get("slot")?.parse().map_err(|_| "--slot is a number")?;
+    let maker = unhex::<20>(a.get("maker")?)?;
+    let beacon = unhex::<32>(a.get("beacon")?)?;
+    let commitment = unhex::<32>(a.get("commitment")?)?;
+    let (checked, proof) = (std::fs::read(a.get("checked")?)?, std::fs::read(a.get("proof")?)?);
+    let (system, h) = lock_of(&a)?;
+    let t = Instant::now();
+    let mut file = io::BufReader::with_capacity(PIECE, File::open(a.get("file")?)?);
+    let note = vouch(&vk, &check_vkey, &system, &h, &maker, &beacon, &commitment, &checked, &proof, &mut file)?;
+    eprintln!("the proof verifies and the file passes: {:.1} s", t.elapsed().as_secs_f64());
+    println!("0x{} {slot} 0x{}", hex(&h.seed), hex(&note));
+    Ok(())
+}
+
 fn output_key_cmd(args: &[String]) -> Result<()> {
     if args.is_empty() { return Err("output-key takes the shares' points".into()); }
     let mut sum = ProjectivePoint::IDENTITY;
@@ -240,9 +277,10 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("commit") => commit(&args[1..]),
         Some("make") => make(&args[1..]),
+        Some("check") => check(&args[1..]),
         Some("output-key") => output_key_cmd(&args[1..]),
         Some("words") => words(&args[1..]),
-        _ => Err("usage: taxis-ops-maker commit|make|output-key|words (see the top of src/main.rs)".into()),
+        _ => Err("usage: taxis-ops-maker commit|make|check|output-key|words (see the top of src/main.rs)".into()),
     };
     if let Err(e) = result {
         eprintln!("{e}");
